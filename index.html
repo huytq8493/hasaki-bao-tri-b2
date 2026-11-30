@@ -2717,6 +2717,7 @@ function xlsxBook(sheets){const x=s=>String(s).replace(/&/g,'&amp;').replace(/</
     ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>'],
     ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sx(s.rows)])];return zip(f)}
 
+const wmsN=n=>String(n||'').replace(/\s*\/\s*(máy|cái|bộ|chiếc|cai|may|bo|bộ)\s*\/?\s*$/i,'').replace(/\s*\/\s*/g,' / ').replace(/\s+/g,' ').trim();
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const D=DATA,SV=D.services,SK=D.skills;
 const cfgSk=s=>{const o=[];(s.steps||[]).forEach(st=>{if(st.skill_id&&SK[st.skill_id])o.push(SK[st.skill_id]);(Array.isArray(st.skill_ids)?st.skill_ids:[]).forEach(x=>SK[x]&&o.push(SK[x]))});return o};
@@ -2736,7 +2737,7 @@ const inB=(br,b)=>!br?true:typeof br==='number'?b==br:REG[b]===br.slice(2);
 function build(br){const MC=D.machines.filter(m=>inB(br,m.b)),TK=D.tasks.filter(t=>inB(br,t.b));
   const TS={};TK.forEach(t=>(t.sv||[]).forEach(k=>(TS[k]??=[]).push(t)));Object.values(TS).forEach(l=>l.sort((a,b)=>(b.f||b.cr).localeCompare(a.f||a.cr)));
   const TU={};TK.forEach(t=>{if(t.u)(TU[t.u]??=[]).push(t)});
-  const TY={};MC.forEach(m=>{(TY[m.sku]??={sku:m.sku,name:m.name.split('/')[0].replace(/\s*\(.*$/,'').trim()||m.name,full:m.name,units:[]}).units.push(m)});
+  const TY={};MC.forEach(m=>{(TY[m.sku]??={sku:m.sku,name:wmsN(m.name)||m.name,full:m.name,units:[]}).units.push(m)});
 
   const MS=Object.values(TY).map(t=>{t.svs=(D.ps[t.sku]||[]).map(x=>SV[x]).filter(Boolean);t.grp=grpOf(t.full);
   t.job={};JK.forEach(k=>t.job[k]=[]);t.svs.forEach(s=>t.job[jobOf(s)].push(s));
@@ -2850,6 +2851,7 @@ render();
 <script>
 /* ===== BÁO CÁO TUẦN + KẾ HOẠCH BẢO TRÌ ===== */
 {
+const wmsN=n=>String(n||'').replace(/\s*\/\s*(máy|cái|bộ|chiếc|cai|may|bo|bộ)\s*\/?\s*$/i,'').replace(/\s*\/\s*/g,' / ').replace(/\s+/g,' ').trim();
 const WXL=(()=>{const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}})();
 
 function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;const dt=new Date(),dosT=(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1),dosD=((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate();
@@ -2962,7 +2964,7 @@ function wRepHTML(all,A,B){const loc=WS.rep,units=wUnits(loc),D=weq();
   const Mf=M.filter(PR[WRF]),Of=O.filter(PR[WRF]);
   const k=(v,l,s,c,f)=>`<button type="button" class="kpi wkf${WRF===f?' on':''}" data-wrf="${f}" aria-pressed="${WRF===f}" title="${f==='all'?'Hiện tất cả task':'Lọc: '+l}"><span class="sub">${l}</span><b style="font-size:26px${c?';color:var('+c+')':''}">${v}</b>${s?`<span class="sub" style="font-size:12px">${s}</span>`:''}</button>`;
   const tb=(T)=>T.length?`<div class="tbl"><table class="wtb"><thead><tr><th>Mã task</th><th>Task</th><th>Trạng thái</th><th>Tạo</th><th>Hạn</th><th>Hoàn thành</th><th>Người làm</th><th>Kết quả</th></tr></thead><tbody>${T.map(t=>{const s=wStL(t);const im=[...t.img,...(t.img.length?[]:t.img0)].slice(0,4);
-    return `<tr><td><a href="https://work.hasaki.vn/tasks?task_id=${t.tid}" target="_blank" rel="noopener" class="wcode">${esc(t.code)}</a></td><td><b>${esc(t.name)}</b>${t.u?`<small>Máy: ${esc(t.u.name.split('/')[0].slice(0,60))} · ${esc(t.u.code||t.u.sn)}</small>`:t.sn&&wSnOK(t.sn)?`<small>S/N ${esc(wSnK(t.sn))}</small>`:''}${t.desc?`<small>${esc(t.desc)}</small>`:''}</td>
+    return `<tr><td><a href="https://work.hasaki.vn/tasks?task_id=${t.tid}" target="_blank" rel="noopener" class="wcode">${esc(t.code)}</a></td><td><b>${esc(t.name)}</b>${t.u?`<small>Máy: ${esc(wmsN(t.u.name))} · ${esc(t.u.code||t.u.sn)}</small>`:t.sn&&wSnOK(t.sn)?`<small>S/N ${esc(wSnK(t.sn))}</small>`:''}${t.desc?`<small>${esc(t.desc)}</small>`:''}</td>
       <td><span class="wst ${s[1]}">${s[0]}</span>${wLate(t)?'<small class="wlate">Trễ hạn</small>':''}</td><td>${wDT(t.cr)}</td><td>${wDT(t.dl)}</td><td>${wDT(t.fin)}</td><td>${esc(t.staff.join(', '))}</td>
       <td>${t.res?`<small>${esc(t.res)}</small>`:''}${im.length?`<div class="wimgs">${im.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" loading="lazy" alt="" title="Ảnh kết quả ${esc(t.code)}"></a>`).join('')}${t.img.length>4?`<span class="sub">+${t.img.length-4}</span>`:''}</div>`:''}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="sub">Không có task.</p>';
   return `<div class="kpis">${k(L.length,'Task trong kỳ',`${M.length} máy móc · ${O.length} khác`,'','all')}${k(done.length,'Hoàn thành trong kỳ','','--ok','done')}${k(run.length,'Đang xử lý','','','run')}${k(todo.length,'Chưa xử lý','','','todo')}${k(late.length,'Quá hạn chưa xong','',late.length?'--urg':'','late')}${oth.length?k(oth.length,'Đã đóng / hủy','không hoàn thành','','oth'):''}${k(btU.size,'Máy được bảo trì','trong kỳ','','bt')}</div>
@@ -3010,7 +3012,7 @@ function wPlanHTML(all){const loc=WS.plan,D=weq();const pl=WPL[loc]=WPL[loc]||{d
     <p class="sub" style="font-size:12.5px">Lần bảo trì gần nhất lấy từ task Work đã hoàn thành có S/N máy; nếu không có thì theo task bảo trì cùng loại máy ở chi nhánh, sau đó tới Google Sheet. Hạn tiếp theo = lần gần nhất + tần suất (sheet "Máy và tần suất bảo trì", nếu chưa có dùng mặc định).</p>
     <div class="tbl"><table class="wtb"><thead><tr><th></th><th>Máy</th><th>Mã / S/N</th><th>BT gần nhất</th><th>Tần suất</th><th>Hạn tiếp theo</th><th>Tình trạng</th><th>Dịch vụ bảo trì · skill</th><th>Task đang mở</th></tr></thead><tbody>
     ${rows.map(r=>{const s=stl[r.st];return `<tr class="${r.pick?'':'woff'}"><td><input type="checkbox" data-wpick="${r.u.id}"${r.pick?' checked':''} aria-label="Chọn bảo trì ${esc(r.u.name)}"></td>
-      <td><b>${esc(r.u.name.split('/')[0].replace(/\s*\(.*$/,'').slice(0,70))}</b><small>SKU ${esc(r.u.sku)}${r.u.st&&r.u.st!=='In-BIN'?' · '+esc(r.u.st):''}</small></td><td>${esc(r.u.code||'')}${r.u.sn&&r.u.sn!==r.u.code?`<small>${esc(r.u.sn)}</small>`:''}</td>
+      <td><b>${esc(wmsN(r.u.name))}</b><small>SKU ${esc(r.u.sku)}${r.u.st&&r.u.st!=='In-BIN'?' · '+esc(r.u.st):''}</small></td><td>${esc(r.u.code||'')}${r.u.sn&&r.u.sn!==r.u.code?`<small>${esc(r.u.sn)}</small>`:''}</td>
       <td>${r.last?`<b>${wDY(r.last)}</b>`:'<span class="wlate">Chưa có</span>'}${r.bt?`<small><a class="wcode" href="https://work.hasaki.vn/tasks?task_id=${r.bt.tid}" target="_blank" rel="noopener">${esc(r.bt.code)}</a> · ${r.src}</small>`:r.src?`<small>${r.src}</small>`:''}</td>
       <td>${r.freq} tháng${r.fqKnown?'':'<small>mặc định</small>'}</td><td>${r.next?wDY(r.next):'Ngay'}</td><td><span class="wst ${s[1]}">${s[0]}</span></td>
       <td>${r.bsv.length?`<small>${r.bsv.slice(0,3).map(x=>esc(x.name)).join('<br>')}${r.bsv.length>3?`<br>+${r.bsv.length-3} dịch vụ`:''}</small><small>${r.sk.length?`${r.ppl.size} người có skill`:'<span class="wlate">Chưa có skill</span>'}</small>`:'<small class="sub">Chưa có dịch vụ bảo trì ODS</small>'}</td>
@@ -3018,9 +3020,9 @@ function wPlanHTML(all){const loc=WS.plan,D=weq();const pl=WPL[loc]=WPL[loc]||{d
    <section class="panel"><h3>Task đang treo ở ${esc(wBN(loc))} (${openAll.length})</h3>${openAll.length?`<div class="tbl"><table class="wtb"><thead><tr><th>Mã task</th><th>Task</th><th>Hạng mục</th><th>Trạng thái</th><th>Tạo</th><th>Hạn</th><th>Người làm</th></tr></thead><tbody>${openAll.map(t=>{const s=wStL(t);return `<tr><td><a class="wcode" href="https://work.hasaki.vn/tasks?task_id=${t.tid}" target="_blank" rel="noopener">${esc(t.code)}</a></td><td>${esc(t.name)}</td><td><small>${esc(t.hm)}</small></td><td><span class="wst ${s[1]}">${s[0]}</span>${wLate(t)?'<small class="wlate">Quá hạn</small>':''}</td><td>${wDT(t.cr)}</td><td>${wDT(t.dl)}</td><td>${esc(t.staff.join(', '))}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="sub">Không có task đang treo.</p>'}</section>`}
 /* ---------- xuất ---------- */
 function wExport(){const R=[['Mã task','Loại','Task','Máy','Trạng thái','Trễ hạn','Tạo','Hạn','Hoàn thành','Người làm','Kết quả','Số ảnh','Link']];
-  (WREP?WREP.L:[]).forEach(t=>R.push([t.code,t.mach?'Máy móc':'Khác',t.name,t.u?(t.u.name.split('/')[0]+' · '+(t.u.code||t.u.sn)):'',wStL(t)[0],wLate(t)?'Có':'',t.cr,t.dl,t.fin,t.staff.join(', '),t.res,t.img.length,'https://work.hasaki.vn/tasks?task_id='+t.tid]));
+  (WREP?WREP.L:[]).forEach(t=>R.push([t.code,t.mach?'Máy móc':'Khác',t.name,t.u?(wmsN(t.u.name)+' · '+(t.u.code||t.u.sn)):'',wStL(t)[0],wLate(t)?'Có':'',t.cr,t.dl,t.fin,t.staff.join(', '),t.res,t.img.length,'https://work.hasaki.vn/tasks?task_id='+t.tid]));
   const P=[['Chọn bảo trì','Máy','SKU','Mã máy','S/N','BT gần nhất','Nguồn','Task BT gần nhất','Tần suất (tháng)','Hạn tiếp theo','Tình trạng','Dịch vụ bảo trì','Số người có skill','Task đang mở']];
-  (WPLAN?WPLAN.rows:[]).forEach(r=>P.push([r.pick?'x':'',r.u.name,r.u.sku,r.u.code,r.u.sn,r.last,r.src,r.bt?r.bt.code:'',r.freq,r.next,{need:'Cần bảo trì',soon:'Sắp đến hạn',ok:'Chưa đến hạn'}[r.st],r.bsv.map(s=>s.name).join('; '),r.ppl.size,r.open.map(t=>t.code+(t.staff.length?' ('+t.staff.join(', ')+')':' (chưa giao)')).join('; ')]));
+  (WPLAN?WPLAN.rows:[]).forEach(r=>P.push([r.pick?'x':'',wmsN(r.u.name),r.u.sku,r.u.code,r.u.sn,r.last,r.src,r.bt?r.bt.code:'',r.freq,r.next,{need:'Cần bảo trì',soon:'Sắp đến hạn',ok:'Chưa đến hạn'}[r.st],r.bsv.map(s=>s.name).join('; '),r.ppl.size,r.open.map(t=>t.code+(t.staff.length?' ('+t.staff.join(', ')+')':' (chưa giao)')).join('; ')]));
   const pl=WPLAN?WPLAN.pl:{};const I=[['Báo cáo chi nhánh',wBN(WS.rep)],['Kỳ',wDY(WREP?WREP.A:'')+' – '+wDY(WREP?WREP.B:'')],['Kế hoạch bảo trì',wBN(WS.plan)],['Ngày lập',wDY(ymd(new Date()))]];
   const sr=WS.sub!=='plan';const b=WXL(sr?[{name:'Thong tin',rows:I.slice(0,2)},{name:'Task '+wBN(WS.rep).slice(0,20),rows:R}]:[{name:'Thong tin',rows:I.slice(2)},{name:'Ke hoach '+wBN(WS.plan).slice(0,18),rows:P}]);
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(sr?`Bao_cao_task_${unacc(wBN(WS.rep)).replace(/[^A-Za-z0-9]+/g,'_')}_${WREP?WREP.A+'_'+WREP.B:''}`:`Ke_hoach_bao_tri_${unacc(wBN(WS.plan)).replace(/[^A-Za-z0-9]+/g,'_')}_${ymd(new Date())}`)+'.xlsx';document.body.appendChild(a);a.click();a.remove()}
