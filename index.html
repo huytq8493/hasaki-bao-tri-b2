@@ -868,6 +868,9 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 #viewWk .msub{justify-self:start}#wRepBox,#wPlanBox{display:grid;gap:12px}#wRepBox[hidden],#wPlanBox[hidden],#viewWk label[hidden]{display:none}
 .wsync{margin:0;font-size:12px}
 .wop{min-width:190px}.wop+.wop{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.wop small b{color:var(--ink);font-weight:600}
+button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}button.kpi.wkf:hover{border-color:var(--accent)}button.kpi.wkf.on{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent),var(--shadow)}button.kpi.wkf:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wfbar{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}.wfbar b{color:var(--ink)}
+#viewWk .kpi{animation:none!important}
 </style>
 </head>
 <body>
@@ -2944,7 +2947,7 @@ function wRender(){const host=$('wkBody');if(!host||$('viewWk').hidden)return;
   if(!c||(!c.tasks.length&&WP[loc]))box.innerHTML=`<div class="panel"><p class="sub" data-wprog="${loc}">Đang tải task ${esc(wBN(loc))} từ Work…</p></div>`;
   else box.innerHTML=bar+(sr?wRepHTML(c.tasks,A,B):wPlanHTML(c.tasks));
   wProg()}
-let WREP=null;
+let WREP=null,WRF='all';
 function wRepHTML(all,A,B){const loc=WS.rep,units=wUnits(loc),D=weq();
   const svset=new Set(units.filter(u=>wMach(u.name)).flatMap(u=>D.ps[u.sku]||[]).map(String));
   const inR=v=>v&&v.slice(0,10)>=A&&v.slice(0,10)<=B;
@@ -2954,14 +2957,18 @@ function wRepHTML(all,A,B){const loc=WS.rep,units=wUnits(loc),D=weq();
   const M=L.filter(t=>t.mach),O=L.filter(t=>!t.mach);
   const done=L.filter(t=>t.st==2&&inR(t.fin)),run=L.filter(t=>t.st==1),todo=L.filter(t=>wOpen(t)&&t.st!=1),late=L.filter(t=>wOpen(t)&&wLate(t)),oth=L.filter(t=>!wOpen(t)&&t.st!=2);
   const btU=new Set(M.filter(t=>t.st==2&&inR(t.fin)&&wIsBT(t.name)).map(t=>t.u?t.u.id:'c'+t.code));
-  const k=(v,l,s,c)=>`<div class="kpi"><span class="sub">${l}</span><b style="font-size:26px${c?';color:var('+c+')':''}">${v}</b>${s?`<span class="sub" style="font-size:12px">${s}</span>`:''}</div>`;
+  const PR={all:()=>true,done:t=>t.st==2&&inR(t.fin),run:t=>t.st==1,todo:t=>wOpen(t)&&t.st!=1,late:t=>wOpen(t)&&wLate(t),oth:t=>!wOpen(t)&&t.st!=2,bt:t=>t.mach&&t.st==2&&inR(t.fin)&&wIsBT(t.name)};if(!PR[WRF])WRF='all';
+  const FL={all:'',done:'Hoàn thành trong kỳ',run:'Đang xử lý',todo:'Chưa xử lý',late:'Quá hạn chưa xong',oth:'Đã đóng / hủy',bt:'Task bảo trì máy hoàn thành trong kỳ'};
+  const Mf=M.filter(PR[WRF]),Of=O.filter(PR[WRF]);
+  const k=(v,l,s,c,f)=>`<button type="button" class="kpi wkf${WRF===f?' on':''}" data-wrf="${f}" aria-pressed="${WRF===f}" title="${f==='all'?'Hiện tất cả task':'Lọc: '+l}"><span class="sub">${l}</span><b style="font-size:26px${c?';color:var('+c+')':''}">${v}</b>${s?`<span class="sub" style="font-size:12px">${s}</span>`:''}</button>`;
   const tb=(T)=>T.length?`<div class="tbl"><table class="wtb"><thead><tr><th>Mã task</th><th>Task</th><th>Trạng thái</th><th>Tạo</th><th>Hạn</th><th>Hoàn thành</th><th>Người làm</th><th>Kết quả</th></tr></thead><tbody>${T.map(t=>{const s=wStL(t);const im=[...t.img,...(t.img.length?[]:t.img0)].slice(0,4);
     return `<tr><td><a href="https://work.hasaki.vn/tasks?task_id=${t.tid}" target="_blank" rel="noopener" class="wcode">${esc(t.code)}</a></td><td><b>${esc(t.name)}</b>${t.u?`<small>Máy: ${esc(t.u.name.split('/')[0].slice(0,60))} · ${esc(t.u.code||t.u.sn)}</small>`:t.sn&&wSnOK(t.sn)?`<small>S/N ${esc(wSnK(t.sn))}</small>`:''}${t.desc?`<small>${esc(t.desc)}</small>`:''}</td>
       <td><span class="wst ${s[1]}">${s[0]}</span>${wLate(t)?'<small class="wlate">Trễ hạn</small>':''}</td><td>${wDT(t.cr)}</td><td>${wDT(t.dl)}</td><td>${wDT(t.fin)}</td><td>${esc(t.staff.join(', '))}</td>
       <td>${t.res?`<small>${esc(t.res)}</small>`:''}${im.length?`<div class="wimgs">${im.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" loading="lazy" alt="" title="Ảnh kết quả ${esc(t.code)}"></a>`).join('')}${t.img.length>4?`<span class="sub">+${t.img.length-4}</span>`:''}</div>`:''}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="sub">Không có task.</p>';
-  return `<div class="kpis">${k(L.length,'Task trong kỳ',`${M.length} máy móc · ${O.length} khác`)}${k(done.length,'Hoàn thành trong kỳ','','--ok')}${k(run.length,'Đang xử lý')}${k(todo.length,'Chưa xử lý')}${k(late.length,'Quá hạn chưa xong','',late.length?'--urg':'')}${oth.length?k(oth.length,'Đã đóng / hủy','không hoàn thành'):''}${k(btU.size,'Máy được bảo trì','trong kỳ')}</div>
-   <section class="panel"><div class="row" style="justify-content:space-between"><h3>Task máy móc (${M.length})</h3><span class="sub">Hạng mục máy móc thiết bị phòng khám, hoặc gắn S/N / dịch vụ của máy tại chi nhánh</span></div>${tb(M)}</section>
-   <details class="panel wdet"${O.length&&O.length<=15?' open':''}><summary><h3 style="display:inline">Task khác ở chi nhánh (${O.length})</h3></summary>${tb(O)}</details>`}
+  return `<div class="kpis">${k(L.length,'Task trong kỳ',`${M.length} máy móc · ${O.length} khác`,'','all')}${k(done.length,'Hoàn thành trong kỳ','','--ok','done')}${k(run.length,'Đang xử lý','','','run')}${k(todo.length,'Chưa xử lý','','','todo')}${k(late.length,'Quá hạn chưa xong','',late.length?'--urg':'','late')}${oth.length?k(oth.length,'Đã đóng / hủy','không hoàn thành','','oth'):''}${k(btU.size,'Máy được bảo trì','trong kỳ','','bt')}</div>
+   ${WRF!=='all'?`<div class="wfbar">Đang lọc: <b>${FL[WRF]}</b> · ${Mf.length+Of.length} task <button type="button" class="btn sec sm" data-wrf="all">Bỏ lọc</button></div>`:''}
+   <section class="panel"><div class="row" style="justify-content:space-between"><h3>Task máy móc (${WRF==='all'?M.length:Mf.length+' / '+M.length})</h3><span class="sub">Hạng mục máy móc thiết bị phòng khám, hoặc gắn S/N / dịch vụ của máy tại chi nhánh</span></div>${tb(Mf)}</section>
+   <details class="panel wdet"${(WRF!=='all'?Of.length:O.length)&&(WRF!=='all'||O.length<=15)?' open':''}><summary><h3 style="display:inline">Task khác ở chi nhánh (${WRF==='all'?O.length:Of.length+' / '+O.length})</h3></summary>${tb(Of)}</details>`}
 /* ---------- kế hoạch ---------- */
 let WPLAN=null;
 function wPlanHTML(all){const loc=WS.plan,D=weq();const pl=WPL[loc]=WPL[loc]||{date:wAdd(ymd(new Date()),7),who:[],pick:{},note:''};
@@ -3026,7 +3033,8 @@ v.addEventListener('change',e=>{const id=e.target.id;
   else if(id==='wDate'){WPL[WS.plan].date=e.target.value;wSave();wRender()}else if(id==='wNote'){WPL[WS.plan].note=e.target.value;wSave()}
   else if(id==='wOnly'){WS.only=e.target.checked;wSave();wRender()}else if(id==='wDeff'){WS.deff=+e.target.value;wSave();wRender()}
   else if(e.target.dataset.wpick){WPL[WS.plan].pick[e.target.dataset.wpick]=e.target.checked;wSave();wRender()}});
-v.addEventListener('click',e=>{const sb=e.target.closest('[data-wsub]');if(sb){WS.sub=sb.dataset.wsub;wSave();wRender();return}
+v.addEventListener('click',e=>{const rf=e.target.closest('[data-wrf]');if(rf){WRF=(WRF===rf.dataset.wrf?'all':rf.dataset.wrf);wRender();return}
+  const sb=e.target.closest('[data-wsub]');if(sb){WS.sub=sb.dataset.wsub;wSave();wRender();return}
   const w=e.target.closest('[data-wwho]');if(w){const pl=WPL[WS.plan],id=+w.dataset.wwho;pl.who=pl.who.includes(id)?pl.who.filter(x=>x!==id):[...pl.who,id];wSave();wRender();return}
   const s=e.target.closest('[data-wsel]');if(s&&WPLAN){const pl=WPLAN.pl;WPLAN.rows.forEach(r=>pl.pick[r.u.id]=s.dataset.wsel==='all'||(s.dataset.wsel==='need'&&r.st!=='ok'));wSave();wRender();return}
   if(e.target.id==='wReload'){const l=WS.sub==='plan'?WS.plan:WS.rep;wFetch(l);wProg();toast('Đang cập nhật task '+wBN(l)+' từ Work…');return}
