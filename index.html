@@ -2106,11 +2106,11 @@ function mParse(A1,A2){const H=hdrIdx(A1,{br:['chi nhanh'],name:['may'],sku:['sk
   if(!H)throw new Error('Không thấy dòng tiêu đề "Chi nhánh | Máy | SKU | SN | Ngày bảo trì…" trong sheet '+MS1);
   const freq={};const H2=A2&&hdrIdx(A2,{name:['may'],sku:['sku'],f:['tan suat bao tri'],grp:['nhom may'],svc:['sku dich vu','ma dich vu','service sku','service_sku']});
   if(H2)A2.slice(H2.i+1).forEach(r=>{const f=r[H2.ix.f]||'',mo=+(String(f).match(/(\d+)/)||[])[1]||0;const v={txt:f,mo,grp:H2.ix.grp!=null?String(r[H2.ix.grp]||'').trim():'',svc:H2.ix.svc!=null?String(r[H2.ix.svc]||'').trim().replace(/\.0$/,''):''};if(r[H2.ix.sku])freq['S'+String(r[H2.ix.sku]).trim()]=v;if(r[H2.ix.name])freq['N'+unacc(r[H2.ix.name]).toUpperCase().trim()]=v});
-  const g=(r,k)=>H.ix[k]!=null?String(r[H.ix[k]]||'').trim():'';const rows=[];
+  const g=(r,k)=>H.ix[k]!=null?String(r[H.ix[k]]||'').trim():'';const rows=[];const iBuy=(A1[H.i]||[]).findIndex(c=>/^ngay mua$/.test(unacc(c).toLowerCase().trim()));
   A1.slice(H.i+1).forEach(r=>{const br=g(r,'br'),name=g(r,'name');if(!br||!name||/^chi nhanh$/i.test(unacc(br)))return;
     const sku=g(r,'sku').replace(/\.0$/,''),fq=freq['S'+sku]||freq['N'+unacc(name).toUpperCase()]||null;let last=pDate(g(r,'last')),next=pDate(g(r,'next'));
     if(!next&&last&&fq&&fq.mo)next=addMon(last,fq.mo);
-    rows.push({br,key:mKey(br),name,sku,sn:g(r,'sn'),last,next,note:g(r,'note'),freq:fq?fq.txt:'',grp:fq&&fq.grp||'',svc:fq&&fq.svc||''})});
+    rows.push({br,key:mKey(br),name,sku,sn:g(r,'sn'),last,next,buy:iBuy>=0?pDate(r[iBuy]):'',note:g(r,'note'),freq:fq?fq.txt:'',grp:fq&&fq.grp||'',svc:fq&&fq.svc||''})});
   return {rows,freq}}
 async function mLoad(manual){const id=mSid(mUrl());if(!id){MACH.st='er';MACH.msg='Link Google Sheet không hợp lệ';mcRender();return}
   MACH={...MACH,st:'run',msg:''};mcRender();
@@ -2163,7 +2163,7 @@ function mBadge(store){const d=mDue(store,TMRD(),mH());if(!d||!(d.over.length+d.
 function mColHint(mine){const st=[...new Set(mine.map(t=>t.store))].map(s=>[s,mDue(s,TMRD(),mH())]).filter(x=>x[1]&&(x[1].over.length+x[1].soon.length));
   if(!st.length)return '';return `<div class="mhint">Ghé ${st.length} chi nhánh có máy đến hạn BT: ${st.map(([s,d])=>`<button class="mlink" data-mstore="${esc(s)}">${esc(s.split(' - ')[0])} (${d.over.length+d.soon.length})</button>`).join(', ')}</div>`}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mstore]');if(!b)return;e.preventDefault();e.stopPropagation();mOpenDlg(b.dataset.mstore,!$('viewBoard').hidden?TMRD():mRefD())},true);
-function mTaskText(br,L,A){const lines=L.map((r,i)=>`${i+1}. ${r.name}${r.sku?' · SKU '+r.sku:''}${r.sn?' · SN '+r.sn:''} — BT gần nhất ${r.last?fmtD(r.last)+'/'+r.last.slice(0,4)+(r.ldef?' (mặc định, chưa có lịch)':''):'chưa có'}, đến hạn ${r.next?fmtD(r.next)+'/'+r.next.slice(0,4):'chưa có lịch'}${r.next&&r.next<A?` (quá hạn ${-mDays(r,A)} ngày)`:''}`);
+function mTaskText(br,L,A){const lines=L.map((r,i)=>`${i+1}. ${r.name}${r.sku?' · SKU '+r.sku:''}${r.sn?' · SN '+r.sn:''} — BT gần nhất ${r.last?fmtD(r.last)+'/'+r.last.slice(0,4)+(r.ldef==='buy'?' (theo ngày mua)':r.ldef?' (mặc định, chưa có lịch)':''):'chưa có'}, đến hạn ${r.next?fmtD(r.next)+'/'+r.next.slice(0,4):'chưa có lịch'}${r.next&&r.next<A?` (quá hạn ${-mDays(r,A)} ngày)`:''}`);
   return `Bảo trì định kỳ ${MLANH?'máy lạnh':'máy Clinic'} — ${br}\nNgày dự kiến: ${fmtD(A)}/${A.slice(0,4)} · ${L.length} máy\n${lines.join('\n')}`}
 let MDLG=null;
 function mNice(k,fb){const l=Object.values(LOCS||{}).find(l=>mKey(l.name)===k);return l?l.name:String(fb||'').replace(/^SPA\s*-\s*/i,'Clinic ')}
@@ -2173,7 +2173,7 @@ function mOpenDlg(store,A){const k=mStoreKey(store),L=MACH.rows.filter(r=>r.key=
   const nice=mNice(k,L[0].br);MDLG={br:nice,due,A,store};
   $('mdT').textContent=`Máy cần bảo trì · ${nice}`;
   $('mdSub').innerHTML=`Tính đến ${fmtD(A)} (sắp đến hạn = trong ${h} ngày) · ${due.length}/${L.length} máy cần bảo trì${none.length?` · <b style="color:var(--c-late)">⚠ ${none.length} máy chưa có lịch</b>`:''}${ot.length?` · đang có ${ot.length} task máy móc mở ở chi nhánh này`:''}. Chọn máy rồi bấm <b>Sao chép nội dung task</b> để tạo task trên Work.`;
-  const row=(r,ck)=>{const s=mStat(r,A,h),dd=mDays(r,A);return `<tr class="${s==='none'?'mnone':''}"><td><input type="checkbox" class="mck" data-i="${MACH.rows.indexOf(r)}"${ck?' checked':''} aria-label="Chọn máy"></td><td class="what">${esc(r.name)}<small>${esc([r.sku&&'SKU '+r.sku,r.sn&&'SN '+r.sn].filter(Boolean).join(' · '))}</small></td><td class="mono">${r.last?fmtD(r.last)+'/'+r.last.slice(2,4):'–'}${r.ldef?'<small class="msrc">mặc định (chưa có lịch)</small>':r.wt&&r.wt.d===r.last?'<small class="msrc w">đóng task Work</small>':r.last?'<small class="msrc">theo sheet</small>':''}</td><td class="mono">${r.next?fmtD(r.next)+'/'+r.next.slice(2,4):'–'} <span class="pill ms-${s}">${s==='over'?`quá ${-dd}n`:s==='soon'?(dd?`còn ${dd}n`:'hôm nay'):MSL[s]}</span></td><td class="mtk">${mTkCell(r)}</td></tr>`};
+  const row=(r,ck)=>{const s=mStat(r,A,h),dd=mDays(r,A);return `<tr class="${s==='none'?'mnone':''}"><td><input type="checkbox" class="mck" data-i="${MACH.rows.indexOf(r)}"${ck?' checked':''} aria-label="Chọn máy"></td><td class="what">${esc(r.name)}<small>${esc([r.sku&&'SKU '+r.sku,r.sn&&'SN '+r.sn].filter(Boolean).join(' · '))}</small></td><td class="mono">${r.last?fmtD(r.last)+'/'+r.last.slice(2,4):'–'}${r.ldef==='buy'?'<small class="msrc">theo ngày mua</small>':r.ldef?'<small class="msrc">mặc định (chưa có lịch)</small>':r.wt&&r.wt.d===r.last?'<small class="msrc w">đóng task Work</small>':r.last?'<small class="msrc">theo sheet</small>':''}</td><td class="mono">${r.next?fmtD(r.next)+'/'+r.next.slice(2,4):'–'} <span class="pill ms-${s}">${s==='over'?`quá ${-dd}n`:s==='soon'?(dd?`còn ${dd}n`:'hôm nay'):MSL[s]}</span></td><td class="mtk">${mTkCell(r)}</td></tr>`};
   $('mdBody').innerHTML=(none.length?`<div class="mwarn" role="alert">⚠ ${none.length} máy chưa có lịch bảo trì <small>(chưa có ngày bảo trì gần nhất / tiếp theo trên sheet hoặc task Work) — cần bảo trì và cập nhật lịch</small></div>`:'')+`<div class="tbl" style="max-height:52vh"><table><thead><tr><th class="ck"><input type="checkbox" id="mdAll" aria-label="Chọn tất cả máy" title="Chọn / bỏ chọn tất cả"></th><th>Máy</th><th>BT gần nhất</th><th>BT tiếp theo</th><th>Task BT gần nhất</th></tr></thead><tbody>${due.map(r=>row(r,true)).join('')}${none.length?`<tr class="zh"><td colspan="5">⚠ Chưa có lịch bảo trì (${none.length})</td></tr>`+none.map(r=>row(r,false)).join(''):''}${rest.length?`<tr class="zh"><td colspan="5">Máy khác ở chi nhánh (${rest.length})</td></tr>`+rest.sort((a,b)=>(a.next||'9').localeCompare(b.next||'9')).map(r=>row(r,false)).join(''):''}</tbody></table></div>`+
     (ot.length?`<p class="sub" style="margin-top:8px">Task máy móc đang mở: ${ot.slice(0,6).map(t=>`<a class="mono tlink" href="https://work.hasaki.vn/tasks?task_id=${t.tid}" target="_blank" rel="noopener">${esc(t.code)}</a> ${esc(t.name.slice(0,40))} (${esc((t.cur||[]).map(i=>BYID[i]?.name.split(' ').pop()).join(', ')||'chưa giao')}${t.dl?', hạn '+fmtD(t.dl):''})`).join(' · ')}</p>`:'');
   $('mDlg').hidden=false;$('mdCopy').focus()}
@@ -2212,7 +2212,7 @@ function mcRender(){if($('viewMach').hidden)return;const A=mRefD(),h=mH(),td=ymd
   const L=mRows();
   $('mListN').textContent=`${L.length} máy${MBRF?' · '+(M[MBRF]?.br||''):''}`;
   const nN=cnt('none'),nB=new Set(R.filter(r=>mStat(r,A,h)==='none').map(r=>r.key)).size;
-  $('mList').innerHTML=(nN&&MST!=='none'?`<div class="mwarn" role="alert">⚠ ${nN} máy chưa có lịch bảo trì ở ${nB} chi nhánh <button type="button" data-mnone>Xem danh sách</button></div>`:'')+(L.length?`<div class="tbl mlt" style="max-height:none"><table><thead><tr><th class="ck"><input type="checkbox" id="mCkAll" aria-label="Chọn tất cả"></th><th>Chi nhánh</th><th>Máy</th><th>BT gần nhất</th><th>BT tiếp theo</th><th>Tần suất</th></tr></thead><tbody>${L.map(({r,s})=>{const dd=mDays(r,A);return `<tr class="${s==='over'?'l7':''}"><td class="ck"><input type="checkbox" class="mxck" data-i="${MACH.rows.indexOf(r)}"${MXSEL.has(MACH.rows.indexOf(r))?' checked':''} aria-label="Chọn máy"></td><td class="cn"><button class="mlink" data-mstore="${esc(r.br)}">${esc(r.br.replace(/^SPA\s*-\s*/i,''))}</button></td><td class="what">${esc(r.name)}<small>${esc([r.sku&&'SKU '+r.sku,r.sn&&'SN '+r.sn].filter(Boolean).join(' · '))}${r.grp?` · <b class="mgrp">${esc(r.grp)}</b>`:''}${r.note?` · <i>${esc(r.note)}</i>`:''}</small></td><td class="mono">${r.last?fmtD(r.last)+'/'+r.last.slice(2,4):'–'}${r.ldef?'<small class="msrc">mặc định</small>':''}</td><td class="mono">${r.next?fmtD(r.next)+'/'+r.next.slice(2,4):'–'} <span class="pill ms-${s}">${s==='over'?`quá ${-dd}n`:s==='soon'?(dd?`còn ${dd}n`:'hôm nay'):MSL[s]}</span></td><td>${esc(r.freq||'')}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="sub" style="padding:12px 0">Không có máy khớp bộ lọc.</p>')}
+  $('mList').innerHTML=(nN&&MST!=='none'?`<div class="mwarn" role="alert">⚠ ${nN} máy chưa có lịch bảo trì ở ${nB} chi nhánh <button type="button" data-mnone>Xem danh sách</button></div>`:'')+(L.length?`<div class="tbl mlt" style="max-height:none"><table><thead><tr><th class="ck"><input type="checkbox" id="mCkAll" aria-label="Chọn tất cả"></th><th>Chi nhánh</th><th>Máy</th><th>BT gần nhất</th><th>BT tiếp theo</th><th>Tần suất</th></tr></thead><tbody>${L.map(({r,s})=>{const dd=mDays(r,A);return `<tr class="${s==='over'?'l7':''}"><td class="ck"><input type="checkbox" class="mxck" data-i="${MACH.rows.indexOf(r)}"${MXSEL.has(MACH.rows.indexOf(r))?' checked':''} aria-label="Chọn máy"></td><td class="cn"><button class="mlink" data-mstore="${esc(r.br)}">${esc(r.br.replace(/^SPA\s*-\s*/i,''))}</button></td><td class="what">${esc(r.name)}<small>${esc([r.sku&&'SKU '+r.sku,r.sn&&'SN '+r.sn].filter(Boolean).join(' · '))}${r.grp?` · <b class="mgrp">${esc(r.grp)}</b>`:''}${r.note?` · <i>${esc(r.note)}</i>`:''}</small></td><td class="mono">${r.last?fmtD(r.last)+'/'+r.last.slice(2,4):'–'}${r.ldef==='buy'?'<small class="msrc">theo ngày mua</small>':r.ldef?'<small class="msrc">mặc định</small>':''}</td><td class="mono">${r.next?fmtD(r.next)+'/'+r.next.slice(2,4):'–'} <span class="pill ms-${s}">${s==='over'?`quá ${-dd}n`:s==='soon'?(dd?`còn ${dd}n`:'hôm nay'):MSL[s]}</span></td><td>${esc(r.freq||'')}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="sub" style="padding:12px 0">Không có máy khớp bộ lọc.</p>')}
 function mXBind(){const all=$('mCkAll');if(all){const cks=[...document.querySelectorAll('#mList .mxck')];all.checked=cks.length&&cks.every(c=>c.checked);
     all.onchange=()=>{cks.forEach(c=>{c.checked=all.checked;const i=+c.dataset.i;all.checked?MXSEL.add(i):MXSEL.delete(i)});mXInfo()}}
   document.querySelectorAll('#mList .mxck').forEach(c=>c.onchange=()=>{const i=+c.dataset.i;c.checked?MXSEL.add(i):MXSEL.delete(i);mXInfo()});mXInfo()}
@@ -2442,21 +2442,29 @@ $('mdBody').addEventListener('change',e=>{if(e.target.id==='mdAll'){document.que
 {const _o=mOpenDlg;mOpenDlg=function(st,A){_o(st,A);mdAllSync()}}
 
 /* ---------- BT gần nhất lấy từ task Work đã đóng (tra theo S/N) ---------- */
-let MWL={};try{MWL=JSON.parse(lsG('b2mwl2')||'{}')||{}}catch(e){MWL={}}
+let MWL={};try{MWL=JSON.parse(lsG('b2mwl3')||'{}')||{}}catch(e){MWL={}}
 const MWL_TTL=6*36e5,mSnK=s=>String(s||'').trim().toUpperCase();
 const mSnOK=s=>{s=mSnK(s);return s.length>=4&&!/^(KHONG|N\/A|NA|CHUA|-)/.test(unacc(s))};
-function mWLSave(){try{lsS('b2mwl2',JSON.stringify(MWL))}catch(e){}}
+function mWLSave(){try{lsS('b2mwl3',JSON.stringify(MWL))}catch(e){}}
 function mIsBT(n){return /b[ảa]o tr[ìi] đ[ịi]nh k[ỳy]|b[ảa]o d[ưu][ỡo]ng/i.test(n)}
 function mSnIn(name,sn){const N=String(name||'').toUpperCase();let i=N.indexOf(sn);while(i>=0){const c=N[i+sn.length]||'';if(!/[A-Z0-9]/.test(c))return true;i=N.indexOf(sn,i+1)}return false}
+// liên kết SN <-> mã QR tài sản theo dữ liệu WMS đính kèm (task có thể ghi S/N bằng mã QR)
+let MQR=null;function mLinks(S){if(!MQR){MQR={};try{const t=$('mdsSrc').textContent;const a=t.indexOf('const DATA=')+11,b=t.indexOf(';<\\/script>',a);const D=JSON.parse(t.slice(a,b));
+    (D.machines||[]).forEach(m=>{const x=mSnK(m.sn).replace(/\s+/g,''),q=mSnK(m.code).replace(/\s+/g,'');if(x.length>=4&&q.length>=4&&x!==q){(MQR[x]??=new Set()).add(q);(MQR[q]??=new Set()).add(x)}})}catch(e){}}
+  return [...(MQR[S.replace(/\s+/g,'')]||[])]}
+const mSer=v=>mSnK(String(v||'').replace(/^\s*S\s*\/\s*N\s*[:.]?/i,'')).replace(/\s+/g,'');
 async function mWLFetch(sn){const S=mSnK(sn);const to=ymd(new Date(Date.now()+864e5));
-  const j=await apiRetry(`/workflows/detail-workflow-task/${WF}?from_date=${OPEN_FROM}&to_date=${to}&search_type=board&wfid=${WF}&workflow_step_id=${B2}&limit=50&offset=0&keyword=${encodeURIComponent(sn.trim())}`);
-  let best=null;(j.data?.rows||[]).forEach(p=>{if(!mIsBT(p.name||'')||!mSnIn(p.name,S))return;
+  const ids=[...new Set([S,...mLinks(S)])].filter(x=>x&&x.length>=4);const R=new Map();
+  for(const id of ids){for(let o=0;o<200;o+=50){const j=await apiRetry(`/workflows/detail-workflow-task/${WF}?from_date=${OPEN_FROM}&to_date=${to}&search_type=board&wfid=${WF}&workflow_step_id=${B2}&limit=50&offset=${o}&keyword=${encodeURIComponent(id)}`);const r=j.data?.rows||[];r.forEach(p=>R.set(p.id,p));if(r.length<50)break}}
+  const hit=p=>{if(!mIsBT(p.name||''))return false;const c=(p.data&&!Array.isArray(p.data)&&p.data.configs)||{};const ser=mSer(c.serial00);return ids.some(x=>mSnIn(p.name,x)||ser===x.replace(/\s+/g,''))};
+  const rows=[...R.values()].filter(hit);
+  let best=null;rows.forEach(p=>{
     (p.subtasks||[]).forEach(s=>{if(s.workflow_step_id!=B2)return;let f=s.status==2&&s.finished_at?s.finished_at:'';
       if(!f)(s.staff||[]).forEach(x=>{if(x.status==2&&x.finished_at&&x.finished_at>f)f=x.finished_at});
       if(s.status!=2&&!(s.staff||[]).length)f='';
       if(f&&(!best||f>best.f))best={f,d:f.slice(0,10),tid:s.id,code:p.code,nm:String(p.name||'').replace(/^.*?_(?=B[ảa]o)/i,'').slice(0,90)}})});
-  let op=null;(j.data?.rows||[]).forEach(p=>{if(!mIsBT(p.name||'')||!mSnIn(p.name,S))return;
-    (p.subtasks||[]).forEach(s=>{if(s.workflow_step_id!=B2||s.status==2||s.status==3||s.status==4)return;const c=s.created_at||p.created_at||'';
+  let op=null;rows.forEach(p=>{
+    (p.subtasks||[]).forEach(s=>{if(s.workflow_step_id!=B2||s.status==2||s.status==3||s.status==4)return;
       if(!op||s.id>op.tid)op={tid:s.id,code:p.code,st:s.status,dl:String(s.date_end||p.date_end||'').slice(0,10),nm:String(p.name||'').replace(/^.*?_(?=B[ảa]o)/i,'').slice(0,90)}})});
   MWL[S]={at:Date.now(),...(best||{d:''}),op};return MWL[S]}
 const mFreqMo=r=>{const m=String(r.freq||'').match(/(\d+)\s*(tháng|thang|th|m)?/i);return m?+m[1]:0};
@@ -2464,7 +2472,7 @@ function mApplyWL(rows){(rows||[]).forEach(r=>{if(!('l0' in r)){r.l0=r.last||'';
   const w=mSnOK(r.sn)&&MWL[mSnK(r.sn)];r.last=r.l0;r.next=r.n0;r.wt=null;r.wo=w&&w.op||null;r.wq=mSnOK(r.sn)?(w?'ok':'wait'):'nosn';
   if(w&&w.d){r.wt=w;{r.last=w.d;const mo=mFreqMo(r);
       if(mo)r.next=addMon(w.d,mo);else if(r.l0&&r.n0){const gap=Math.round((new Date(r.n0+'T12:00')-new Date(r.l0+'T12:00'))/864e5);if(gap>0)r.next=ymd(new Date(new Date(w.d+'T12:00').getTime()+gap*864e5))}}}
-  r.ldef=false;if(!r.last){r.last=M_DEF_LAST;r.ldef=true;if(!r.next)r.next=addMon(r.last,mFreqMo(r)||3)}})}
+  r.ldef=false;if(!r.last){if(r.buy){r.last=r.buy;r.ldef='buy'}else{r.last=M_DEF_LAST;r.ldef='def'}if(!r.n0)r.next=addMon(r.last,mFreqMo(r)||3)}})}
 const M_DEF_LAST='2026-01-01';
 function mApplyAll(){mApplyWL(MACH.rows);if(typeof LANH!=='undefined'&&LANH&&LANH.rows)mApplyWL(LANH.rows)}
 let MWLQ=null,MWLRUN=false,MWLN={d:0,n:0};
@@ -2996,7 +3004,7 @@ function wPlanHTML(all){const loc=WS.plan,D=weq();const pl=WPL[loc]=WPL[loc]||{d
     const btType=bt?null:all.filter(t=>t.st==2&&t.fin&&wIsBT(t.name)&&t.sv.some(k=>(D.ps[u.sku]||[]).map(String).includes(k))).sort((a,b)=>b.fin.localeCompare(a.fin))[0]||null;
     const mr=MR.find(r=>ids.some(x=>wSnK(r.sn)===wSnK(x)))||null;
     const fq=(MACH&&MACH.freq&&(MACH.freq['S'+u.sku]||{}).mo)||(mr&&mr.freq&&+(String(mr.freq).match(/\d+/)||[])[0])||0;
-    const lastT=bt||btType;let last=lastT?lastT.fin.slice(0,10):(mr&&mr.last)||'';const src=bt?'task':btType?'loại máy':mr&&mr.last?(mr.ldef?'mặc định':'sheet'):'';
+    const lastT=bt||btType;let last=lastT?lastT.fin.slice(0,10):(mr&&mr.last)||'';const src=bt?'task':btType?'loại máy':mr&&mr.last?(mr.ldef==='buy'?'ngày mua':mr.ldef?'mặc định':'sheet'):'';
     const freq=fq||WS.deff;const next=last?wMon(last,freq):'';
     const st=!last?'need':next<=D0?'need':next<=wAdd(D0,30)?'soon':'ok';
     const bsv=svs.filter(s=>/bảo trì|bảo dưỡng|vệ sinh|hiệu chuẩn/i.test(s.name));
