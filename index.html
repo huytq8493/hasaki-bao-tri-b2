@@ -872,7 +872,8 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 .wfbar{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}.wfbar b{color:var(--ink)}
 #viewWk .kpi{animation:none!important}
 .wimgs.wsm{margin-top:6px}.wimgs.wsm img{width:38px;height:38px}.wimgs.wsm .sub{font-size:11.5px}
-</style>
+
+.mdsrc{color:var(--muted)}.mdsrc .lnk{all:unset;cursor:pointer;color:var(--c-done);text-decoration:underline;font-weight:600}</style>
 </head>
 <body>
 <header class="appbar">
@@ -1708,6 +1709,28 @@ function cutRanges(cuts,last){cuts=cuts.filter((d,i)=>i===0||d>cuts[0]);return c
 const openRanges=()=>cutRanges([OPEN_FROM,dShift(-180),dShift(-90),dShift(-45),dShift(-21),dShift(-7)],dShift(1));
 const doneRecent=()=>[[dShift(-2),dShift(1)]];
 const doneOld=()=>cutRanges([dShift(-DONE_DAYS),dShift(-45),dShift(-30),dShift(-20),dShift(-12),dShift(-6)],dShift(-3));
+/* ===== Bộ tải song song toàn cục: 1 hàng đợi chung, N luồng, chia khoảng ngày nhỏ, ưu tiên đơn mở → đã xong gần → đã xong cũ ===== */
+/* Tối đa 64 luồng song song (HTTP/2). Tự giảm một nửa khi Work báo lỗi/quá tải, tự tăng lại dần khi ổn định. */
+const LIST_DAYS=90; // danh sách task: đơn tạo trong 90 ngày gần nhất (đơn mở) · đơn đã xong vẫn 60 ngày
+const _ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}};const POOL_MAX=+(_ls('b2pool')||64),POOL_MIN=Math.min(8,POOL_MAX),PLIM=+(_ls('b2plim')||100),PER_CHUNK=4;let POOL_N=POOL_MAX,POOL_OK=0;
+function splitRanges(ranges,days){const out=[];ranges.forEach(([a,b])=>{let x=new Date(a+'T12:00:00'),e=new Date(b+'T12:00:00');
+  while(x<=e){const age=(Date.now()-x)/DAY,step=typeof days==='function'?days(age):days;const y=new Date(Math.min(e,x.getTime()+(step-1)*DAY));out.push([ymd(x),ymd(y)]);x=new Date(y.getTime()+DAY)}});return out}
+const mkQ2=(fr,to,st)=>o=>`/workflows/detail-workflow-task/${WF}?from_date=${fr}&to_date=${to}&search_type=board&wfid=${WF}&workflow_step_id=${B2}${st?'&status[]=0':''}&limit=${PLIM}&offset=${o}`;
+const TPOOL={jobs:[],active:0,stats:{req:0,t0:0,lat:[],mx:0,rows:0}};
+function poolFetch(ranges,st,prio,onProg){return new Promise((res,rej)=>{
+  const job={prio,rows:new Map(),pages:0,fail:null,res,rej,onProg,chunks:ranges.map(([a,b])=>({q:mkQ2(a,b,st),next:0,end:Infinity,inflight:0}))};
+  if(!job.chunks.length)return res([]);TPOOL.jobs.push(job);TPOOL.jobs.sort((x,y)=>x.prio-y.prio);if(!TPOOL.stats.t0)TPOOL.stats.t0=performance.now();pump()})}
+function pickWork(){for(const j of TPOOL.jobs){if(j.fail)continue;for(const c of j.chunks){if(c.next<c.end&&c.inflight<(c.seen?PER_CHUNK:1))return [j,c]}}return null}
+function jobDone(j){return j.chunks.every(c=>c.inflight===0&&c.next>=c.end)}
+function pump(){while(TPOOL.active<POOL_N){const w=pickWork();if(!w)break;const [j,c]=w;const o=c.next;c.next+=PLIM;c.inflight++;TPOOL.active++;TPOOL.stats.req++;
+  const tq=performance.now();apiRetry(c.q(o)).then(r=>{TPOOL.stats.lat.push(performance.now()-tq);if(++POOL_OK>=20&&POOL_N<POOL_MAX){POOL_N=Math.min(POOL_MAX,POOL_N+4);POOL_OK=0}const rr=r.data?.rows||[];c.seen=1;TPOOL.stats.mx=Math.max(TPOOL.stats.mx,rr.length);TPOOL.stats.rows+=rr.length;rr.forEach(x=>j.rows.set(x.id,x));j.pages++;if(rr.length<PLIM)c.end=Math.min(c.end,o+PLIM);j.onProg&&j.onProg(j.rows.size,j.pages)})
+   .catch(e=>{POOL_N=Math.max(POOL_MIN,POOL_N>>1);POOL_OK=0;j.fail=e}).finally(()=>{c.inflight--;TPOOL.active--;
+     if(j.fail&&!j.settled&&j.chunks.every(c=>c.inflight===0)){j.settled=1;TPOOL.jobs=TPOOL.jobs.filter(x=>x!==j);j.rej(j.fail)}
+     else if(!j.fail&&!j.settled&&jobDone(j)){j.settled=1;TPOOL.jobs=TPOOL.jobs.filter(x=>x!==j);j.res([...j.rows.values()])}
+     if(!TPOOL.jobs.length&&!TPOOL.active){const S=TPOOL.stats,L=S.lat.slice().sort((a,b)=>a-b),q=p=>Math.round(L[Math.min(L.length-1,Math.floor(L.length*p))]||0);console.log('[tải Work]',S.req,'request,',Math.round(performance.now()-S.t0),'ms, tối đa',POOL_MAX,'luồng · trang',PLIM,'đơn (lớn nhất nhận',S.mx,') ·',S.rows,'dòng · thời gian 1 request: TB',Math.round(L.reduce((a,b)=>a+b,0)/(L.length||1)),'ms, trung vị',q(.5),'ms, p90',q(.9),'ms');TPOOL.stats={req:0,t0:0,lat:[],mx:0,rows:0}}
+     pump()})}}
+const openChunks=()=>splitRanges(openRanges(),age=>age>90?30:age>21?7:3);
+const doneChunks=r=>splitRanges(r,age=>age>7?3:1);
 async function pageMulti(ranges,st,wk,onProg){const N=ranges.map(()=>0),P=ranges.map(()=>0);
   const res=await Promise.all(ranges.map(([a,b],k)=>pageAll2(mkQ(a,b,st),(n,p)=>{N[k]=n;P[k]=p;onProg&&onProg(N.reduce((x,y)=>x+y,0),P.reduce((x,y)=>x+y,0))},wk)));
   const u=new Map();res.flat().forEach(r=>u.set(r.id,r));return [...u.values()]}
@@ -1743,21 +1766,21 @@ $('load').onclick=async()=>{
   if(first){const c=await KV.get('v3');if(c&&c.open&&c.locs&&Date.now()-c.at<7*864e5){try{LOCS=c.locs;applyOpen(c.open);if(c.done){const n=processDone(c.done);DONEINFO={st:'ok',n,at:new Date(c.at)}}loadSched();render();cached=true;setChip('busy',`Dữ liệu lúc ${hm(c.at)} · đang cập nhật…`)}catch(e){cached=false}}
     if(!cached){$('boot').hidden=false;$('bootMsg').textContent='Đang tải dữ liệu…';setChip('busy','Đang tải…')}}
   else setChip('busy','Đang tải…');
-  let nO=0,nD=0,pO=0,pD=0;const prog=()=>{const t=`Đang tải ${nO} đơn mở · ${nD} đơn đã xong…`;if(!cached)setChip('busy',t);if($('bootMsg'))$('bootMsg').textContent=t;setProg('prog',Math.min(.95,.05+(pO+pD)/90))};
+  let nO=0,nD=0,pO=0,pD=0;const prog=()=>{const t=`Đang tải ${nO+nD} đơn (${pO+pD} trang)…`;if(!cached)setChip('busy',t);if($('bootMsg'))$('bootMsg').textContent=t;setProg('prog',Math.min(.95,.05+(pO+pD)/90))};
   try{
-    const pB=api('/staff/base-data');
-    const pOpen=pageMulti(openRanges(),1,4,(n,pg)=>{nO=n;pO=pg;prog()});let pDoneOld=null;
-    loadLeaves();const pDone=pageMulti(doneRecent(),0,6,(n,pg)=>{nD=n;pD=pg;prog()}).catch(e=>({err:e}));
+    const pB=api('/staff/base-data');loadLeaves();
+    /* 1 lượt tải duy nhất: 60 ngày gần nhất lấy TẤT CẢ đơn (không lọc trạng thái) → tự tách đang mở / đã xong theo status;
+       đơn cũ hơn 60 ngày chỉ cần đơn còn mở (lọc status=0). Hai phần chạy chung 1 hàng đợi nhiều luồng. */
+    const cut=dShift(-DONE_DAYS),oldEnd=dPrev(cut),LIST_FROM=[OPEN_FROM,dShift(-LIST_DAYS)].sort()[1]; // chỉ lấy đơn tạo trong 3 tháng gần nhất
+    const pOld=LIST_FROM<=oldEnd?poolFetch(splitRanges([[LIST_FROM,oldEnd]],age=>age>90?30:7),1,0,(n,pg)=>{nO=n;pO=pg;prog()}):Promise.resolve([]);
+    const pNew=poolFetch(splitRanges([[cut,dShift(1)]],()=>3),0,0,(n,pg)=>{nD=n;pD=pg;prog()});
     const bd=await pB;const L={};(bd.data?.locations||[]).forEach(l=>L[l.id]=cL(l));LOCS=L;
-    const oRows=[...new Map((await pOpen).map(r=>[r.id,cP(r)])).values()];pDoneOld=pageMulti(doneOld(),0,4,null).catch(e=>({err:e}));
+    const [rOld,rNew]=await Promise.all([pOld,pNew]);
+    const isOpen=p=>typeof p.status==='number'?p.status==0:p.current_step_id==B2;
+    const oRows=[...new Map([...rOld,...rNew.filter(isOpen)].map(r=>[r.id,cP(r)])).values()];
+    const dRows=keepDone(rNew);
     applyOpen(oRows);if(!cached)loadSched();
-    if(!DONEINFO||DONEINFO.st!=='ok'){DONEINFO={st:'run',msg:'Đang tải task đã hoàn thành…'};}
-    setChip('busy','Đang tải task đã hoàn thành…');render();
-    const d=await pDone;
-    if(d&&d.err){DONEINFO={st:'er',msg:d.err.message}}
-    else{let dRows=keepDone(d);let n=processDone(dRows);DONEINFO={st:'ok',n,at:new Date(),part:true};setChip('busy','Đang tải thêm task đã xong các ngày trước…');render();
-      const d2=await pDoneOld;if(d2&&!d2.err){const m=new Map();[...keepDone(d2),...dRows].forEach(r=>m.set(r.id,r));dRows=[...m.values()];n=processDone(dRows)}
-      DONEINFO={st:'ok',n,at:new Date(),part:!!(d2&&d2.err)};KV.set('v3',{at:Date.now(),locs:LOCS,open:oRows,done:dRows})}
+    const n=processDone(dRows);DONEINFO={st:'ok',n,at:new Date()};KV.set('v3',{at:Date.now(),locs:LOCS,open:oRows,done:dRows});
     setProg('prog',1);setTimeout(()=>{$('prog').hidden=true},700);setChip('',`Cập nhật ${hm(Date.now())}`);render();
   }catch(e){$('prog').hidden=true;
     if(cached){setChip('err',`Lỗi cập nhật · đang xem dữ liệu lúc ${$('chip').textContent.match(/\d\d:\d\d/)?.[0]||''}`);toast('Không cập nhật được: '+e.message)}
@@ -2120,11 +2143,15 @@ async function mLoad(manual){const id=mSid(mUrl());if(!id){MACH.st='er';MACH.msg
     const locs=t3?mParseLocs(gTable(t3)):{};
     let p=null,src='Google Sheet',warn='';
     if(A1x){try{p=mParse(A1x,t2?gTable(t2):null)}catch(e){p=null}}
-    if(!p){const t1=await gviz(id,MS1);let A1=gTable(t1);try{p=mParse(A1,t2?gTable(t2):null)}catch(e){const t1b=await gvizH0(id,MS1);p=mParse(gTable(t1b),t2?gTable(t2):null)}
+    if(!p){const t1=await gviz(id,MS1);let A1=gTable(t1);try{p=mParse(A1,t2?gTable(t2):null)}catch(e){const t1b=await gvizH0(id,MS1);const A0=gTable(t1b);
+      /* headers=0: Google gán kiểu ngày cho cột F/G nên ô tiêu đề 'Ngày bảo trì tiếp theo' / 'Ngày mua' bị trả về rỗng → lấy lại tên cột từ nhãn của lần đọc có tiêu đề */
+      const lab=t1.cols.map(c=>String(c.label||'').trim()),hi=A0.findIndex(r=>r.some(x=>/^chi nhanh$/.test(unacc(String(x||'')).toLowerCase().trim())));
+      if(hi>=0)A0[hi]=lab.map((l,j)=>String(A0[hi][j]||'').trim()||l.split(/\s{2,}/).pop());
+      p=mParse(A0,t2?gTable(t2):null)}
       const tot=+((t1.rows.concat([]).map(r=>(r.c||[]).map(gCell).join(' ')).join(' ')+' '+t1.cols.map(c=>c.label).join(' ')).match(/\((\d+)\s*máy\)/)||[])[1]||0;
       if(tot&&p.rows.length<tot)warn=`Sheet đang bật bộ lọc: chỉ đọc được ${p.rows.length}/${tot} máy — hãy tắt bộ lọc trên Google Sheet.`;}
     if(!p.rows.length)throw new Error('Sheet không có dòng máy nào');
-    if(warn){const c=lsG('b2mach');let cj=null;try{cj=c&&JSON.parse(c)}catch(_){}if(cj&&cj.rows&&cj.rows.length>p.rows.length){MACH={st:'cache',rows:cj.rows,locs:Object.keys(locs).length?locs:(cj.locs||{}),at:new Date(cj.at),msg:warn};mcRender();if(!$('viewBoard').hidden)bRender();return}}
+    if(warn){const c=lsG('b2mach');let cj=null;try{cj=c&&JSON.parse(c)}catch(_){}if(cj&&cj.rows&&cj.rows.length>p.rows.length){const fk=r=>[r.key,String(r.sn||'').toUpperCase(),r.name].join('|'),F=new Map(p.rows.map(r=>[fk(r),r]));cj.rows=cj.rows.map(r=>F.get(fk(r))||r);MACH={st:'cache',rows:cj.rows,locs:Object.keys(locs).length?locs:(cj.locs||{}),at:new Date(cj.at),msg:warn};mcRender();if(!$('viewBoard').hidden)bRender();return}}
     MXSEL.clear();MACH={st:'ok',rows:p.rows,freq:p.freq,locs,at:new Date(),msg:warn,src:'Google Sheet'};lsS('b2mach',JSON.stringify({rows:p.rows,locs,at:MACH.at.toISOString()}));
     if(manual)toast(`Đã tải ${p.rows.length} máy từ Google Sheet`)}
   catch(e){const c=lsG('b2mach');if(c&&!MACH.rows.length){try{const j=JSON.parse(c);MACH={st:'cache',rows:j.rows,locs:j.locs||{},at:new Date(j.at),msg:e.message}}catch(_){MACH={st:'er',rows:[],msg:e.message}}}else MACH={...MACH,st:MACH.rows.length?'cache':'er',msg:e.message}}
@@ -2167,12 +2194,15 @@ function mTaskText(br,L,A){const lines=L.map((r,i)=>`${i+1}. ${r.name}${r.sku?' 
   return `Bảo trì định kỳ ${MLANH?'máy lạnh':'máy Clinic'} — ${br}\nNgày dự kiến: ${fmtD(A)}/${A.slice(0,4)} · ${L.length} máy\n${lines.join('\n')}`}
 let MDLG=null;
 function mNice(k,fb){const l=Object.values(LOCS||{}).find(l=>mKey(l.name)===k);return l?l.name:String(fb||'').replace(/^SPA\s*-\s*/i,'Clinic ')}
-function mOpenDlg(store,A){const k=mStoreKey(store),L=MACH.rows.filter(r=>r.key===k);if(!L.length){toast('Chưa có danh sách máy cho chi nhánh này');return}
+let MFRESHP=null,MFRESHT=0;function mFresh(force){if(MFRESHP)return MFRESHP;if(!force&&((MACH.st==='ok'&&MACH.at&&Date.now()-MACH.at<180e3)||Date.now()-MFRESHT<60e3))return Promise.resolve();
+  MFRESHT=Date.now();MFRESHP=Promise.resolve(mLoad(!!force)).then(()=>{mApplyAll();if(!$('mDlg').hidden&&MDLG)mReopen()}).finally(()=>{MFRESHP=null});if(!$('mDlg').hidden&&MDLG)setTimeout(()=>{if(!$('mDlg').hidden&&MDLG&&MACH.st==='run')mReopen()},0);return MFRESHP}
+function mOpenDlg(store,A){setTimeout(()=>mFresh(false),0);const k=mStoreKey(store),L=MACH.rows.filter(r=>r.key===k);if(!L.length){toast('Chưa có danh sách máy cho chi nhánh này');return}
   const h=mH(),due=L.filter(r=>['over','soon'].includes(mStat(r,A,h))).sort((a,b)=>(a.next||'9').localeCompare(b.next||'9')),none=L.filter(r=>mStat(r,A,h)==='none'),rest=L.filter(r=>!due.includes(r)&&!none.includes(r));
   const ot=TASKS.filter(t=>mStoreKey(t.store)===k&&mTaskTech(t));
   const nice=mNice(k,L[0].br);MDLG={br:nice,due,A,store};
   $('mdT').textContent=`Máy cần bảo trì · ${nice}`;
-  $('mdSub').innerHTML=`Tính đến ${fmtD(A)} (sắp đến hạn = trong ${h} ngày) · ${due.length}/${L.length} máy cần bảo trì${none.length?` · <b style="color:var(--c-late)">⚠ ${none.length} máy chưa có lịch</b>`:''}${ot.length?` · đang có ${ot.length} task máy móc mở ở chi nhánh này`:''}. Chọn máy rồi bấm <b>Sao chép nội dung task</b> để tạo task trên Work.`;
+  $('mdSub').innerHTML=`Tính đến ${fmtD(A)} (sắp đến hạn = trong ${h} ngày) · ${due.length}/${L.length} máy cần bảo trì${none.length?` · <b style="color:var(--c-late)">⚠ ${none.length} máy chưa có lịch</b>`:''}${ot.length?` · đang có ${ot.length} task máy móc mở ở chi nhánh này`:''}. Chọn máy rồi bấm <b>Sao chép nội dung task</b> để tạo task trên Work.<br><small class="mdsrc">${MACH.st==='run'?'⟳ Đang tải lại Google Sheet…':MACH.st==='ok'?`Lịch máy theo Google Sheet lúc ${hm(MACH.at)}`:`⚠ Đang dùng bản lưu lúc ${MACH.at?fmtD(ymd(MACH.at))+' '+hm(MACH.at):'?'}${MACH.msg?' ('+esc(MACH.msg)+')':''}`} · <button type="button" class="lnk" id="mdReload">Tải lại sheet</button></small>`;
+  {const b=$('mdReload');if(b)b.onclick=()=>mFresh(true)}
   const row=(r,ck)=>{const s=mStat(r,A,h),dd=mDays(r,A);return `<tr class="${s==='none'?'mnone':''}"><td><input type="checkbox" class="mck" data-i="${MACH.rows.indexOf(r)}"${ck?' checked':''} aria-label="Chọn máy"></td><td class="what">${esc(r.name)}<small>${esc([r.sku&&'SKU '+r.sku,r.sn&&'SN '+r.sn].filter(Boolean).join(' · '))}</small></td><td class="mono">${r.last?fmtD(r.last)+'/'+r.last.slice(2,4):'–'}${r.ldef==='buy'?'<small class="msrc">theo ngày mua</small>':r.ldef?'<small class="msrc">mặc định (chưa có lịch)</small>':r.wt&&r.wt.d===r.last?'<small class="msrc w">đóng task Work</small>':r.last?'<small class="msrc">theo sheet</small>':''}</td><td class="mono">${r.next?fmtD(r.next)+'/'+r.next.slice(2,4):'–'} <span class="pill ms-${s}">${s==='over'?`quá ${-dd}n`:s==='soon'?(dd?`còn ${dd}n`:'hôm nay'):MSL[s]}</span></td><td class="mtk">${mTkCell(r)}</td></tr>`};
   $('mdBody').innerHTML=(none.length?`<div class="mwarn" role="alert">⚠ ${none.length} máy chưa có lịch bảo trì <small>(chưa có ngày bảo trì gần nhất / tiếp theo trên sheet hoặc task Work) — cần bảo trì và cập nhật lịch</small></div>`:'')+`<div class="tbl" style="max-height:52vh"><table><thead><tr><th class="ck"><input type="checkbox" id="mdAll" aria-label="Chọn tất cả máy" title="Chọn / bỏ chọn tất cả"></th><th>Máy</th><th>BT gần nhất</th><th>BT tiếp theo</th><th>Task BT gần nhất</th></tr></thead><tbody>${due.map(r=>row(r,true)).join('')}${none.length?`<tr class="zh"><td colspan="5">⚠ Chưa có lịch bảo trì (${none.length})</td></tr>`+none.map(r=>row(r,false)).join(''):''}${rest.length?`<tr class="zh"><td colspan="5">Máy khác ở chi nhánh (${rest.length})</td></tr>`+rest.sort((a,b)=>(a.next||'9').localeCompare(b.next||'9')).map(r=>row(r,false)).join(''):''}</tbody></table></div>`+
     (ot.length?`<p class="sub" style="margin-top:8px">Task máy móc đang mở: ${ot.slice(0,6).map(t=>`<a class="mono tlink" href="https://work.hasaki.vn/tasks?task_id=${t.tid}" target="_blank" rel="noopener">${esc(t.code)}</a> ${esc(t.name.slice(0,40))} (${esc((t.cur||[]).map(i=>BYID[i]?.name.split(' ').pop()).join(', ')||'chưa giao')}${t.dl?', hạn '+fmtD(t.dl):''})`).join(' · ')}</p>`:'');
@@ -2399,7 +2429,7 @@ function mPlanRender(){const el=$('mPlan');if(!el)return;if(!MACH.rows.length){e
   const sec=(k,lab,open)=>T[k].length?`<details class="ptier p-${k}"${open?' open':''}><summary><span class="dot"></span>${lab} <b>${T[k].length}</b><small>${nm2(T[k])} máy</small></summary><div class="pgrid">${T[k].map(card).join('')}</div></details>`:'';
   $('mPlanB').innerHTML=L.length?sec('now','Máy quá hạn — xử lý ngay',true)+sec('week','Đến hạn trong 7 ngày',true)+sec('watch','Theo dõi',false):'<p class="sub">Không có máy nào quá hạn hoặc sắp đến hạn.</p>'}
 if(innerWidth<760)document.querySelectorAll('details.fbox').forEach(d=>d.open=false);
-if(tok())setTimeout(()=>$('load').click(),50);else{$('boot').hidden=true;$('auth').hidden=false;setChip('err','Chưa kết nối')}
+if(tok()){if(document.readyState==='complete')setTimeout(()=>$('load').click(),0);else window.addEventListener('load',()=>setTimeout(()=>$('load').click(),0),{once:true})}else{$('boot').hidden=true;$('auth').hidden=false;setChip('err','Chưa kết nối')}
 
 let MSUB='clinic',MLANH=false,MCLIN=null,LANH={st:'idle',rows:[],locs:{},at:null,msg:''};
 try{if(localStorage.getItem('b2msub')==='lanh')MSUB='lanh'}catch(e){}
@@ -2733,7 +2763,6 @@ function xlsxBook(sheets){const x=s=>String(s).replace(/&/g,'&amp;').replace(/</
     ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>'],
     ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sx(s.rows)])];return zip(f)}
-
 const wmsN=n=>String(n||'').replace(/\s*\/\s*(máy|cái|bộ|chiếc|cai|may|bo|bộ)\s*\/?\s*$/i,'').replace(/\s*\/\s*/g,' / ').replace(/\s+/g,' ').trim();
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const D=DATA,SV=D.services,SK=D.skills;
@@ -2750,6 +2779,18 @@ const GRPS=[['may','Máy móc phòng khám',/^máy(?!.*(lạnh|in |tính|pos|xay
 const grpOf=n=>{for(const [k,,re] of GRPS)if(re.test(n))return k;return 'khac'};const GRPN=Object.fromEntries([...GRPS.map(g=>[g[0],g[1]]),['khac','Khác']]);
 const BN={};(D.branches||[]).forEach(x=>BN[x.loc]=x.name);
 const REG={};(D.branches||[]).forEach(x=>REG[x.loc]=x.reg||'Khác');
+/* Lịch bảo trì trên Google Sheet "Máy và số SN": máy chưa có task bảo trì thì lấy ngày BT gần nhất / ngày mua từ sheet */
+const MSHEET='1A5r6S1Ocz_g3qt0EDe7a3Q4Rq4bZw98a0GnYqstOSqI';let SHM=null;
+const shK=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toUpperCase().replace(/^\s*(SPA|CLINIC|HASAKI)\s*[-–:]\s*/,'').replace(/\s+/g,' ').trim();
+const BW={};(D.branches||[]).forEach(x=>BW[x.loc]=shK(x.wh||x.name));
+const shD=v=>{if(v==null||v==='')return '';const s=String(v);let m=s.match(/^Date\((\d+),(\d+),(\d+)/);if(m)return `${m[1]}-${String(+m[2]+1).padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''};
+function shLoad(){return new Promise(res=>{const cb='__shm'+Date.now().toString(36),sc=document.createElement('script');const done=v=>{try{delete window[cb]}catch(e){}sc.remove();res(v)};const to=setTimeout(()=>done(null),20000);
+  window[cb]=r=>{clearTimeout(to);try{const T=r.table,L=T.cols.map(c=>shK(c.label));const ix=n=>L.findIndex(x=>x===n);const iB=ix('CHI NHANH'),iS=ix('SKU'),iL=ix('NGAY BAO TRI GAN NHAT'),iM=ix('NGAY MUA'),iN=ix('NGAY BAO TRI TIEP THEO');
+    if(iB<0||iS<0)return done(null);const M={};T.rows.forEach(r=>{const c=r.c||[],g=i=>i<0||!c[i]?'':(c[i].v!=null&&/^Date\(/.test(String(c[i].v))?c[i].v:(c[i].f??c[i].v??''));const k=shK(g(iB)),sku=String(g(iS)).replace(/\.0$/,'').trim();if(!k||!sku)return;
+      ((M[k]??={})[sku]??=[]).push({last:shD(g(iL)),buy:shD(g(iM)),next:shD(g(iN))})});done(M)}catch(e){done(null)}};
+  sc.onerror=()=>{clearTimeout(to);done(null)};sc.src=`https://docs.google.com/spreadsheets/d/${MSHEET}/gviz/tq?tqx=out:json;responseHandler:${cb}&sheet=${encodeURIComponent('Máy và số SN')}&range=A6:H600&headers=1`;document.head.appendChild(sc)})}
+function shOf(t){if(!SHM)return null;let best=null;new Set(t.units.map(u=>u.b)).forEach(b=>{((SHM[BW[b]]||{})[t.sku]||[]).forEach(r=>{const d=r.last||r.buy;if(d&&(!best||d>best.d))best={d,src:r.last?'sheet':'ngày mua',b,next:r.next}})});return best}
 const inB=(br,b)=>!br?true:typeof br==='number'?b==br:REG[b]===br.slice(2);
 function build(br){const MC=D.machines.filter(m=>inB(br,m.b)),TK=D.tasks.filter(t=>inB(br,t.b));
   const TS={};TK.forEach(t=>(t.sv||[]).forEach(k=>(TS[k]??=[]).push(t)));Object.values(TS).forEach(l=>l.sort((a,b)=>(b.f||b.cr).localeCompare(a.f||a.cr)));
@@ -2760,7 +2801,7 @@ function build(br){const MC=D.machines.filter(m=>inB(br,m.b)),TK=D.tasks.filter(
   t.job={};JK.forEach(k=>t.job[k]=[]);t.svs.forEach(s=>t.job[jobOf(s)].push(s));
   t.ok=t.svs.filter(s=>ppl(s)>0).length;t.noSk=t.svs.filter(s=>!skOf(s).length).length;t.zero=t.svs.filter(s=>stOf(s)==='zero').length;
   t.T=[...new Map(t.svs.flatMap(s=>TS[String(s.sku)]||[]).map(x=>[x.c,x])).values()].sort((a,b)=>(b.f||b.cr).localeCompare(a.f||a.cr));t.open=t.T.filter(x=>x.st!=2).length;
-  const isBT=x=>/bảo trì định kỳ|bảo dưỡng|bảo trì/i.test(x.n||'');t.btT=t.T.filter(x=>x.st==2&&isBT(x)).sort((a,b)=>(b.f||'').localeCompare(a.f||''))[0]||null;t.btD=t.btT?(t.btT.f||''):'';
+  const isBT=x=>/bảo trì định kỳ|bảo dưỡng|bảo trì/i.test(x.n||'');t.btT=t.T.filter(x=>x.st==2&&isBT(x)).sort((a,b)=>(b.f||'').localeCompare(a.f||''))[0]||null;t.btD=t.btT?(t.btT.f||''):'';t.sh=t.btT?null:shOf(t);
   const SKS=new Map();t.svs.forEach(s=>skOf(s).forEach(k=>SKS.set(k.id,k)));t.sk=[...SKS.values()];t.ppl=new Set(t.sk.flatMap(k=>k.staff||[]));t.skZero=t.sk.filter(k=>!(k.act>0));
   t.res=!t.svs.length?['Chưa có dịch vụ','cn']:t.ok===t.svs.length?['Đủ người','cg']:t.noSk?['Thiếu kỹ năng','cr']:t.zero?['Chưa có người','cr']:['Một phần','cy'];return t});
   return {TS,TU,TY,MS}}
@@ -2768,9 +2809,9 @@ const CACHE=new Map();let TS,TU,TY,MS,CUR='',VIEW='br';function use(br){if(!CACH
 const fmtD=v=>v?`${v.slice(8,10)}/${v.slice(5,7)}/${v.slice(2,4)}`:'';
 const cls=(a,b)=>!b?'cn':a===b?'cg':a===0?'cr':'cy';
 let SORT='noSk',DIR=-1;
-const COLS=[['name','Máy',t=>t.name,'l'],['units','Số máy',t=>t.units.length],['svc','Số dịch vụ',t=>t.svs.length],['sk','Số skill',t=>t.sk.length],['ppl','Số người có skill',t=>t.ppl.size],['noSk','Dịch vụ không có skill',t=>t.noSk,'r'],['skZero','Skill không có người',t=>t.skZero.length,'r'],['task','Số task theo dịch vụ',t=>t.T.length],['bt','Bảo trì gần nhất',t=>t.btD||'']];
+const COLS=[['name','Máy',t=>t.name,'l'],['units','Số máy',t=>t.units.length],['svc','Số dịch vụ',t=>t.svs.length],['sk','Số skill',t=>t.sk.length],['ppl','Số người có skill',t=>t.ppl.size],['noSk','Dịch vụ không có skill',t=>t.noSk,'r'],['skZero','Skill không có người',t=>t.skZero.length,'r'],['task','Số task theo dịch vụ',t=>t.T.length],['bt','Bảo trì gần nhất',t=>t.btD||(t.sh?t.sh.d:'')]];
 const nf=t=>t.units.some(u=>u.st==='Not found');
-const FX={noSk:['Có dịch vụ không có skill',t=>t.noSk>0],skZero:['Có skill không có người',t=>t.skZero.length>0],noTask:['Chưa có task',t=>!t.T.length],noBT:['Máy móc PK chưa bảo trì',t=>t.grp==='may'&&!t.btT],open:['Có task chưa xong',t=>t.open>0],nf:['Có máy Not found',nf],ok:['Đủ người làm',t=>t.svs.length&&!t.noSk&&!t.skZero.length],noSv:['Chưa có dịch vụ ODS',t=>!t.svs.length]};const FON=new Set();
+const FX={noSk:['Có dịch vụ không có skill',t=>t.noSk>0],skZero:['Có skill không có người',t=>t.skZero.length>0],noTask:['Chưa có task',t=>!t.T.length],noBT:['Máy móc PK chưa bảo trì',t=>t.grp==='may'&&!t.btT&&!t.sh],open:['Có task chưa xong',t=>t.open>0],nf:['Có máy Not found',nf],ok:['Đủ người làm',t=>t.svs.length&&!t.noSk&&!t.skZero.length],noSv:['Chưa có dịch vụ ODS',t=>!t.svs.length]};const FON=new Set();
 const mon=(a,b)=>{const x=new Date(a.slice(0,10)),y=new Date(b.slice(0,10));return (y-x)/(864e5*30.44)};
 function base(t){const g=$('grp').value,q=$('q').value.trim().toLowerCase(),bf=$('btf').value;
   if(g&&t.grp!==g)return false;if(q&&!(t.full+' '+t.sku+' '+t.units.map(u=>u.code+' '+u.sn).join(' ')).toLowerCase().includes(q))return false;
@@ -2781,7 +2822,7 @@ function brList(){const r=$('rg').value;return D.branches.filter(b=>!r||b.reg===
 function chips(pool){$('fx').innerHTML=Object.entries(FX).map(([k,[n,f]])=>`<button class="fc${FON.has(k)?' on':''}" data-fx="${k}" aria-pressed="${FON.has(k)}">${n} <b>${pool.filter(t=>base(t)&&f(t)).length}</b></button>`).join('')+(FON.size?'<button class="fc clr" data-fx="_">Bỏ lọc</button>':'')}
 function kpi(L,nb){const SVA=new Map(),SKA=new Map(),P=new Set(),TA=new Map();L.forEach(t=>{t.svs.forEach(s=>SVA.set(s.sku,s));t.sk.forEach(k=>SKA.set(k.id,k));t.ppl.forEach(p=>P.add(p));t.T.forEach(x=>TA.set(x.c,x))});
   const sv=[...SVA.values()],noSk=sv.filter(s=>!skOf(s).length).length,okS=sv.filter(s=>ppl(s)>0).length,skZ=[...SKA.values()].filter(k=>!(k.act>0)).length,op=[...TA.values()].filter(x=>x.st!=2).length;
-  const K={nb,types:new Set(L.map(t=>t.sku)).size,units:L.reduce((a,t)=>a+t.units.length,0),sv:sv.length,okS,noSk,sk:SKA.size,skZ,ppl:P.size,task:TA.size,op,noTask:L.filter(t=>!t.T.length).length,noBT:L.filter(t=>t.grp==='may'&&!t.btT).length};
+  const K={nb,types:new Set(L.map(t=>t.sku)).size,units:L.reduce((a,t)=>a+t.units.length,0),sv:sv.length,okS,noSk,sk:SKA.size,skZ,ppl:P.size,task:TA.size,op,noTask:L.filter(t=>!t.T.length).length,noBT:L.filter(t=>t.grp==='may'&&!t.btT&&!t.sh).length};
   const pc=(a,b)=>b?Math.round(a/b*100)+'%':'–';
   const card=(v,l,sub,fx,hot)=>`<div class="kc${hot&&v?' hot':''}${fx?' ck2'+(FON.has(fx)?' on':''):''}"${fx?` data-fx="${fx}" role="button" tabindex="0" title="Bấm để lọc"`:''}><b>${v.toLocaleString('vi-VN')}</b><span>${l}</span>${sub?`<small>${sub}</small>`:''}</div>`;
   $('kpi').innerHTML=(nb>1?card(nb,'Chi nhánh'):'')+card(K.types,'Loại máy')+card(K.units,'Tổng máy')+card(K.sv,'Tổng dịch vụ',`${pc(K.okS,K.sv)} có người làm`)+card(K.noSk,'Dịch vụ không có skill',pc(K.noSk,K.sv)+' số dịch vụ','noSk',1)+card(K.sk,'Tổng skill')+card(K.skZ,'Skill không có người',pc(K.skZ,K.sk)+' số skill','skZero',1)+card(K.ppl,'Người có skill')+card(K.task,'Task theo dịch vụ máy',K.op?`<span style="color:var(--yt)">${K.op} chưa xong</span>`:'đã xong hết','open')+card(K.noTask,'Loại máy chưa có task','','noTask',1)+card(K.noBT,'Máy móc PK chưa bảo trì','','noBT',1);return K}
@@ -2790,7 +2831,7 @@ function bMS(br){if(!CACHE.has(br))CACHE.set(br,build(br));return CACHE.get(br).
 function brStat(br){const L=bMS(br).filter(mOK);
   const SVA=new Set(L.flatMap(t=>t.svs.map(s=>s.sku))),noSk=new Set(L.flatMap(t=>t.svs.filter(s=>!skOf(s).length).map(s=>s.sku)));const SKA=new Map();L.forEach(t=>t.sk.forEach(k=>SKA.set(k.id,k)));
   const TA=new Map();L.forEach(t=>t.T.forEach(x=>TA.set(x.c,x)));const bt=L.map(t=>t.btT).filter(Boolean).sort((a,b)=>(b.f||'').localeCompare(a.f||''))[0]||null;
-  return {br,L,name:BN[br],types:L.length,units:L.reduce((a,t)=>a+t.units.length,0),svc:SVA.size,noSk:noSk.size,skZero:[...SKA.values()].filter(k=>!(k.act>0)).length,noTask:L.filter(t=>!t.T.length).length,noBT:L.filter(t=>t.grp==='may'&&!t.btT).length,task:TA.size,open:[...TA.values()].filter(x=>x.st!=2).length,bt}}
+  return {br,L,name:BN[br],types:L.length,units:L.reduce((a,t)=>a+t.units.length,0),svc:SVA.size,noSk:noSk.size,skZero:[...SKA.values()].filter(k=>!(k.act>0)).length,noTask:L.filter(t=>!t.T.length).length,noBT:L.filter(t=>t.grp==='may'&&!t.btT&&!t.sh).length,task:TA.size,open:[...TA.values()].filter(x=>x.st!=2).length,bt}}
 const OCOLS=[['name','Chi nhánh',r=>r.name,'l'],['types','Loại máy',r=>r.types],['units','Số máy',r=>r.units],['svc','Số dịch vụ',r=>r.svc],['noSk','Dịch vụ không có skill',r=>r.noSk,'r'],['skZero','Skill không có người',r=>r.skZero,'r'],['noTask','Loại máy chưa có task',r=>r.noTask,'r'],['noBT','Máy móc PK chưa bảo trì',r=>r.noBT,'r'],['task','Số task',r=>r.task],['open','Task chưa xong',r=>r.open],['bt','Bảo trì gần nhất',r=>r.bt?r.bt.f:'']];
 let OSORT='units',ODIR=-1;
 function renderOv(){const BL=brList();const R=BL.map(b=>brStat(b.loc));chips(BL.flatMap(b=>bMS(b.loc)));kpi(R.flatMap(r=>r.L),R.length);const col=OCOLS.find(c=>c[0]===OSORT);R.sort((a,b)=>{const x=col[2](a),y=col[2](b);return (typeof x==='string'?x.localeCompare(y):x-y)*ODIR});
@@ -2813,7 +2854,7 @@ function render(){const ov=$('br').value==='ov';$('rg').hidden=!(ov||$('br').val
   const noSkA=new Set(L.flatMap(t=>t.svs.filter(s=>!skOf(s).length).map(s=>s.sku)));
   kpi(L,typeof CUR==='number'?1:brList().length);$('lead').innerHTML=`<b>${typeof CUR==='number'?esc(BN[CUR]):($('rg').value?'Khu vực '+esc($('rg').value)+' · '+brList().length+' chi nhánh':'Tất cả '+brList().length+' chi nhánh')}</b> · ${L.length} loại máy đang hiển thị. Bấm vào một dòng để xem chi tiết.`;
   const cell=(t,c)=>{const v=c[2](t);if(c[0]==='task')return `<td class="n">${v?`<button class="tkb" data-tk="${t.sku}" title="Xem danh sách task">${v}${t.open?`<small>${t.open} chưa xong</small>`:''}</button>`:'<span style="color:#b5bcc4;font-weight:500">0</span>'}</td>`;
-    if(c[0]==='bt')return `<td class="bt">${t.btT?`<b>${fmtD(t.btD)}</b><small><a href="https://work.hasaki.vn/tasks?task_id=${t.btT.t}" target="_blank" rel="noopener">${esc(t.btT.c)}</a>${t.btT.uc?' · '+esc(t.btT.uc):''}${typeof CUR==='number'?'':' · '+esc(BN[t.btT.b]||'')}</small>`:'<span class="no">Chưa có</span>'}</td>`;if(c[0]==='name'){const qq=$('q').value.trim().toLowerCase();const hit=qq?t.units.filter(u=>(u.code+' '+u.sn).toLowerCase().includes(qq)):[];return `<td class="l"><b>${esc(t.name)}</b><small>SKU ${t.sku}${t.units.some(u=>u.st==='Not found')?' · <span style="color:var(--rt)">có máy Not found</span>':''}</small>${hit.map(u=>`<small class="hit">Khớp: <b>${esc(u.sn||u.code)}</b> · ${esc(u.code)}${typeof CUR==='number'?'':' · '+esc(BN[u.b]||'')}${u.st&&u.st!=='In-BIN'?' · '+esc(u.st):''}</small>`).join('')}</td>`}
+    if(c[0]==='bt')return `<td class="bt">${t.btT?`<b>${fmtD(t.btD)}</b><small><a href="https://work.hasaki.vn/tasks?task_id=${t.btT.t}" target="_blank" rel="noopener">${esc(t.btT.c)}</a>${t.btT.uc?' · '+esc(t.btT.uc):''}${typeof CUR==='number'?'':' · '+esc(BN[t.btT.b]||'')}</small>`:t.sh?`<b>${fmtD(t.sh.d)}</b><small>theo ${t.sh.src==='sheet'?'lịch trên sheet':'ngày mua (sheet)'}${typeof CUR==='number'?'':' · '+esc(BN[t.sh.b]||'')}${t.sh.next?' · BT tiếp '+fmtD(t.sh.next):''}</small>`:'<span class="no">Chưa có</span>'}</td>`;if(c[0]==='name'){const qq=$('q').value.trim().toLowerCase();const hit=qq?t.units.filter(u=>(u.code+' '+u.sn).toLowerCase().includes(qq)):[];return `<td class="l"><b>${esc(t.name)}</b><small>SKU ${t.sku}${t.units.some(u=>u.st==='Not found')?' · <span style="color:var(--rt)">có máy Not found</span>':''}</small>${hit.map(u=>`<small class="hit">Khớp: <b>${esc(u.sn||u.code)}</b> · ${esc(u.code)}${typeof CUR==='number'?'':' · '+esc(BN[u.b]||'')}${u.st&&u.st!=='In-BIN'?' · '+esc(u.st):''}</small>`).join('')}</td>`}
     const cl=c[3]==='r'&&v>0?' hot':!v?' zero':'';return `<td class="n${cl}">${v}${c[0]==='noSk'&&t.svs.length&&v?`<small>${Math.round(v/t.svs.length*100)}%</small>`:''}${c[0]==='skZero'&&t.sk.length&&v?`<small>/${t.sk.length}</small>`:''}</td>`};
   $('tb').innerHTML=`<thead><tr>${COLS.map(c=>`<th class="${c[3]==='l'?'l':''}${SORT===c[0]?' on':''}"><button data-so="${c[0]}">${c[1]}${SORT===c[0]?(DIR<0?' ↓':' ↑'):''}</button></th>`).join('')}<th></th></tr></thead><tbody>`+
    (L.length?L.map(t=>`<tr data-m="${t.sku}">${COLS.map(c=>cell(t,c)).join('')}<td class="go">Xem ›</td></tr>`).join(''):noHit())+
@@ -2864,7 +2905,9 @@ function exportX(){const day=(D.at||'').slice(0,10);
   const nm=(typeof CUR==='number'?BN[CUR]:'Tat_ca_'+($('rg').value||'chi_nhanh')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9]+/g,'_');
   dl(xlsxBook([{name:'Tong hop may',rows:R},{name:'Chi tiet dich vu',rows:R2}]),`Bang_may_dich_vu_skill_${nm}_${day}.xlsx`)}
 render();
-<\/script></body></html>
+shLoad().then(m=>{if(!m)return;SHM=m;CACHE.clear();if(typeof CUR!=='undefined')use(CUR);render()});
+<\/script>
+</body></html>
 </script>
 <script>
 {let MDSOK=false;function mdsRender(){const host=$('mdsView');if(!host||MDSOK)return;MDSOK=true;host.innerHTML='<div class="mds-load">Đang mở tổng quan thiết bị Clinic…</div>';
@@ -3000,13 +3043,15 @@ function wPlanHTML(all){const loc=WS.plan,D=weq();const pl=WPL[loc]=WPL[loc]||{d
   let U=wUnits(loc);if(WS.only)U=U.filter(u=>WGM.test(u.name));
   const key=mKey(LOCS[loc]?LOCS[loc].name:wBN(loc));const MR=(typeof MACH!=='undefined'&&MACH.rows)?MACH.rows.filter(r=>r.key===key):[];
   const D0=ymd(new Date());
+  /* ghép máy WMS ↔ dòng sheet: ưu tiên trùng SN/QR; không trùng thì lấy dòng sheet cùng SKU ở chi nhánh chưa được ghép (SN trên sheet có thể lệch WMS) */
+  const USED=new Set(),SNM=new Map();U.forEach(u=>{const ids=[u.sn,u.code].filter(wSnOK);const m=MR.find(r=>!USED.has(r)&&ids.some(x=>wSnK(r.sn)===wSnK(x)));if(m){USED.add(m);SNM.set(u,m)}});
   const rows=U.map(u=>{const ids=[u.sn,u.code].filter(wSnOK);
     const bt=all.filter(t=>t.st==2&&t.fin&&wIsBT(t.name)&&ids.some(x=>wSnK(t.sn)===wSnK(x)||wSnIn(t.full,x))).sort((a,b)=>b.fin.localeCompare(a.fin))[0]||null;
     const svs=(D.ps[u.sku]||[]).map(k=>D.services[k]).filter(Boolean);
     const btType=bt?null:all.filter(t=>t.st==2&&t.fin&&wIsBT(t.name)&&t.sv.some(k=>(D.ps[u.sku]||[]).map(String).includes(k))).sort((a,b)=>b.fin.localeCompare(a.fin))[0]||null;
-    const mr=MR.find(r=>ids.some(x=>wSnK(r.sn)===wSnK(x)))||null;
+    let mr=SNM.get(u)||null,mrBy=mr?'sn':'';if(!mr){const c=MR.find(r=>!USED.has(r)&&String(r.sku)===String(u.sku));if(c){USED.add(c);mr=c;mrBy='sku'}}
     const fq=(MACH&&MACH.freq&&(MACH.freq['S'+u.sku]||{}).mo)||(mr&&mr.freq&&+(String(mr.freq).match(/\d+/)||[])[0])||0;
-    const lastT=bt||btType;let last=lastT?lastT.fin.slice(0,10):(mr&&mr.last)||'';const src=bt?'task':btType?'loại máy':mr&&mr.last?(mr.ldef==='buy'?'ngày mua':mr.ldef?'mặc định':'sheet'):'';
+    const lastT=bt||btType;let last=lastT?lastT.fin.slice(0,10):(mr&&mr.last)||'';const src=bt?'task':btType?'loại máy':mr&&mr.last?(mr.ldef==='buy'?'ngày mua':mr.ldef?'mặc định':'sheet')+(mrBy==='sku'?' (SN sheet '+mr.sn+' ≠ WMS)':''):'';
     const freq=fq||WS.deff;const next=last?wMon(last,freq):'';
     const st=!last?'need':next<=D0?'need':next<=wAdd(D0,30)?'soon':'ok';
     const bsv=svs.filter(s=>/bảo trì|bảo dưỡng|vệ sinh|hiệu chuẩn/i.test(s.name));
@@ -3067,6 +3112,61 @@ v.addEventListener('click',e=>{const rf=e.target.closest('[data-wrf]');if(rf){WR
 window.wRender=wRender;
 {const _l=loadDone;loadDone=async function(){const r=await _l.apply(this,arguments);try{wWarm()}catch(e){}return r}}
 const _t=tab;tab=function(x){const r=_t.apply(this,arguments);if(x==='w')wRender();return r};
+}
+</script>
+<script>/* ===== Cache Google Sheet (Apps Script) – mở trang nhanh, ghi lên Work thì cập nhật cả cache ===== */
+{
+const CACHE_DEF={url:'https://script.google.com/macros/s/AKfycbwZ96w7aiwGE-xwYO2nGYqr9aE9_KcKPd85YG8KtfUyalTynsNyGE-AFAEyTFJQqVsz/exec',key:''}; // link Web App điền sẵn; CACHE_KEY nhập qua nút cơ sở dữ liệu trên thanh trên cùng
+const CACHE_OFF=true; // tắt lấy dữ liệu từ Google Sheet cache: luôn tải trực tiếp từ Work
+const cCfg=()=>CACHE_OFF?{url:'',key:''}:({url:(lsG('b2cacheUrl')||CACHE_DEF.url).trim(),key:(lsG('b2cacheKey')||CACHE_DEF.key).trim()});
+const FRESH=25*60e3;let CAT=0,CPOLL=null,CBUSY=false;
+async function cFetch(q,ms){const c=cCfg();if(!c.url||!c.key)return null;const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms||25000);
+  try{const r=await fetch(c.url+(c.url.includes('?')?'&':'?')+'key='+encodeURIComponent(c.key)+(q||''),{signal:ctl.signal,redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.err||'Cache lỗi');return j}finally{clearTimeout(tm)}}
+async function cGet(){const j=await cFetch('');if(!j||!j.b64)return null;const bin=Uint8Array.from(atob(j.b64),ch=>ch.charCodeAt(0));
+  const txt=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt)}
+function cApply(c,src){LOCS=c.locs||{};applyOpen(c.open||[]);const n=processDone(c.done||[]);DONEINFO={st:'ok',n,at:new Date(c.at)};CAT=c.at;
+  if(src!=='máy')try{KV.set('v3',{at:c.at,locs:LOCS,open:c.open,done:c.done})}catch(e){}
+  setChip('',`Dữ liệu ${src==='máy'?'':'Sheet '}lúc ${hm(c.at)}`);$('chip').title=`Đồng bộ từ Work qua Google Sheet mỗi 15 phút · ${c.open.length} đơn mở · ${c.done.length} đơn đã xong 60 ngày. Bấm nút tải lại để lấy trực tiếp từ Work.`;render()}
+function cPollStart(){clearInterval(CPOLL);CPOLL=setInterval(async()=>{if(CBUSY||document.hidden||!$('modal').hidden)return;CBUSY=true;
+  try{const j=await cFetch('&meta=1',15000);if(j&&j.meta&&j.meta.at>CAT){const c=await cGet();if(c&&c.at>CAT){cApply(c);toast('Đã cập nhật dữ liệu mới từ Sheet ('+hm(c.at)+')')}}}catch(e){}finally{CBUSY=false}},2*60e3)}
+const _ld=$('load').onclick;
+/* Mở trang nhanh nhất: (1) vẽ ngay từ IndexedDB của máy  (2) hỏi Sheet có bản mới không (gói meta rất nhỏ)
+   (3) chỉ tải gói đầy đủ khi Sheet mới hơn  (4) chỉ gọi Work khi Sheet cũ hơn 25 phút. */
+$('load').onclick=async function(){const first=$('main').hidden;let c0=cCfg();
+  if(first&&c0.url&&c0.key&&tok()){const T0=performance.now();let painted=false;
+    try{const l=await KV.get('v3');if(l&&l.open&&l.locs&&Date.now()-l.at<7*864e5){cApply(l,'máy');painted=true;if(typeof loadSched==='function')loadSched();if(typeof loadLeaves==='function')loadLeaves();
+      setChip('busy',`Dữ liệu lúc ${hm(l.at)} · đang kiểm tra bản mới trên Sheet…`)}}catch(e){painted=false}
+    if(!painted){$('boot').hidden=false;$('bootMsg').textContent='Đang lấy dữ liệu từ Google Sheet…';setChip('busy','Đang lấy dữ liệu từ Sheet…')}
+    try{const m=painted?await cFetch('&meta=1',15000):null;const sat=m&&m.meta&&m.meta.at||0;
+      if(!painted||sat>CAT){const c=await cGet();if(c&&c.open&&(!painted||c.at>CAT)){cApply(c);if(!painted){if(typeof loadSched==='function')loadSched();if(typeof loadLeaves==='function')loadLeaves()}else toast('Đã cập nhật bản mới từ Sheet ('+hm(c.at)+')')}}
+      else setChip('',`Dữ liệu lúc ${hm(CAT)} (mới nhất trên Sheet)`);
+      cPollStart();console.log('[cache] sẵn sàng sau',Math.round(performance.now()-T0),'ms',painted?'(vẽ từ máy)':'(tải từ Sheet)');
+      if(CAT&&Date.now()-CAT<FRESH)return;
+      setChip('busy',`Dữ liệu lúc ${hm(CAT)} đã cũ · đang tải trực tiếp từ Work…`)}
+    catch(e){toast('Không lấy được cache Sheet ('+e.message+'), tải trực tiếp từ Work')}}
+  return _ld.apply(this,arguments)};
+/* ghi lên Work thành công → sửa dòng trong bộ nhớ + gửi về Sheet */
+const CQ=new Map();let CT=null;
+function cQueue(p){if(!p)return;CQ.set(p.id,p);clearTimeout(CT);CT=setTimeout(cFlush,1500)}
+async function cFlush(){const c=cCfg();if(!c.url||!c.key||!CQ.size)return;const rows=[...CQ.values()];CQ.clear();
+  try{const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:c.key,rows}),redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.err);}
+  catch(e){rows.forEach(p=>CQ.set(p.id,p));toast('Chưa cập nhật được Sheet: '+e.message+' · sẽ thử lại');clearTimeout(CT);CT=setTimeout(cFlush,60e3)}}
+const _sf=setField;
+setField=async function(tid,field,value){const r=await _sf.apply(this,arguments);
+  if(r&&r.ok){const p=(OPENROWS||[]).find(x=>(x.subtasks||[]).some(s=>s.id==tid));const s=p&&p.subtasks.find(s=>s.id==tid);
+    if(s){if(field==='assign_staff'){const ids=String(value).split(',').map(Number).filter(Boolean);const old=new Map((s.staff||[]).map(x=>[+x.staff_id,x]));
+        s.staff_ids=ids;s.staff=ids.map(i=>old.get(i)||{staff_id:i,status:0,finished_at:null,info:{staff_name:(BYID[i]&&BYID[i].name)||('#'+i)}})}
+      else if(field==='date_end')s.date_end=value;
+      cQueue(p)}}
+  return r};
+/* nút cấu hình */
+const rb=$('reload');if(rb&&!$('cacheCfg')&&!CACHE_OFF){const b=document.createElement('button');b.className='ibtn';b.id='cacheCfg';b.title='Nguồn dữ liệu: Google Sheet cache';b.setAttribute('aria-label','Cấu hình cache Google Sheet');
+  b.innerHTML='<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>';
+  rb.parentNode.insertBefore(b,rb);
+  b.onclick=async()=>{const c=cCfg();const u=prompt('Link Web App Apps Script (…/exec). Để trống để tắt cache Sheet:',c.url);if(u===null)return;
+    if(!u.trim()){lsS('b2cacheUrl','');lsS('b2cacheKey','');toast('Đã tắt cache Sheet, trang sẽ tải trực tiếp từ Work');return}
+    const k=prompt('CACHE_KEY (chuỗi bí mật đặt trong Script Properties):',c.key);if(k===null)return;lsS('b2cacheUrl',u.trim());lsS('b2cacheKey',k.trim());
+    try{const c2=await cGet();if(!c2)throw new Error('Cache trống');cApply(c2);cPollStart();toast('Đã kết nối cache Sheet ('+c2.open.length+' đơn mở, dữ liệu lúc '+hm(c2.at)+')')}catch(e){toast('Không đọc được cache: '+e.message)}}}
 }
 </script>
 </body>
