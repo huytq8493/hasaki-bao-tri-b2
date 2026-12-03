@@ -1167,12 +1167,12 @@ function shiftOf(id,day){return SCHED[id]?.[day]||null}
 function shiftLabel(sf){if(!sf)return '';if(sf.off)return sf.code==='W'?'Nghỉ tuần (W)':sf.code==='T'?'Đi thi công (T)':'Nghỉ ('+sf.code+')';return `${sf.code} ${sf.hi}–${sf.ho}${sf.leave?' · có đơn nghỉ':''}`}
 function shiftPill(sf){if(!sf)return '<span class="pill p-rm">chưa có lịch</span>';return `<span class="pill ${sf.code==='T'?'p-it':sf.off||sf.leave?'p-late':'p-kt'}">${esc(shiftLabel(sf))}</span>`}
 const unavailable=sf=>!!sf&&(sf.off||sf.leave);
-function toast(t,act,fn){const e=$('toast');e.textContent=t;if(act){const b=document.createElement('button');b.className='tbtn';b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.append(' ',b)}e.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>e.hidden=true,act?7000:2600)}
+function toast(t,act,fn){const e=$('toast');e.textContent=t;if(act){const b=document.createElement('button');b.className='tbtn';b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.append(' ',b)}e.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>e.hidden=true,act?7000:(/lỗi|từ chối/i.test(t)?10000:2600))}
 /* ---------- ghi lên Work: người thực hiện + hạn (date_end) ---------- */
 const wTok=()=>(($('tok2')&&$('tok2').value.trim())||tok()).replace(/^Bearer\s+/i,'');
 async function setField(tid,field,value){try{const r=await fetch(API+'/projects/mass-update-field-task-input',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+wTok()},body:JSON.stringify({field,value:String(value),id:String(tid)})});
-  const tx=await r.text();let j=null;try{j=JSON.parse(tx)}catch(e){}const ok=r.ok&&!(j&&(j.error||j.status===false||j.success===false));
-  return {ok,msg:ok?'':('Lỗi '+r.status+': '+String(j&&(j.message||j.msg)||tx).slice(0,120))}}catch(e){return {ok:false,msg:'Không gọi được API ('+e.message+')'}}}
+  const tx=await r.text();let j=null;try{j=JSON.parse(tx)}catch(e){}const ok=r.ok&&!!j&&!(j.error||j.status===false||j.status===0||j.status==='0'||j.success===false||j.data===false||(+j.code>=400));if(!ok)console.warn('[ghi Work] task',tid,field,value,'→',r.status,tx.slice(0,300));
+  return {ok,msg:ok?'':('Work từ chối ('+(j&&j.code||r.status)+'): '+String(j&&(j.message||j.msg)||tx).slice(0,160))}}catch(e){return {ok:false,msg:'Không gọi được API ('+e.message+')'}}}
 if(DEFAULT_TOKEN){try{localStorage.removeItem('b2tok')}catch(e){}}else{try{const t=localStorage.getItem('b2tok');if(t){$('tok').value=t;$('rem').checked=true}}catch(e){}}
 function setChip(st,txt){$('chip').className='chip'+(st?' '+st:'');$('status').textContent=txt}
 $('reload').onclick=()=>{if(staleGuard())return;if(!tok()){$('auth').hidden=false;$('tok').focus();return}$('load').click()};
@@ -1336,9 +1336,9 @@ async function syncTask(t,mode){WS[t.tid]='run';bRender();
   if(mode==='plan'){if(changed(t))await asg(t.new);if(ok&&needDate(t))await due(DUE(),DUE())}
   else if(o){if(mode==='undo'&&[...t.cur].sort().join()!==[...o.ids].sort().join()){t.new=o.ids.slice();await asg(o.ids)}if(ok&&o.de&&t.de0!==o.de)await due(o.de);if(ok){delete ORIG[t.tid];origSave()}}
   WS[t.tid]=ok?(mode==='plan'?'ok':''):'er';WS[t.tid+'m']=msg;return ok}
-async function syncMany(ts,mode){const q=ts.slice();let okN=0,bad=0;const w=async()=>{while(q.length){const t=q.shift();(await syncTask(t,mode))?okN++:bad++}};await Promise.all([w(),w(),w()]);planSave();render();return {okN,bad}}
-async function writePlanned(ts,label){if(staleGuard()||!ts.length)return;toast(`Đang ghi ${ts.length} task lên Work…`);const {okN,bad}=await syncMany(ts,'plan');
-  toast(bad?`${label}: ghi được ${okN} task, ${bad} task lỗi (bấm "Ghi lại" để thử lại)`:`${label}: đã ghi ${okN} task lên Work (người làm + hạn ${fmtD(TMRD())})`,bad?null:'Hoàn tác',async()=>{const ids=ts.map(t=>t.tid);ts.forEach(t=>delete PLAN[t.tid]);planSave();const r=await syncMany(ts,'undo');toast(r.bad?`Hoàn tác: ${r.bad} task lỗi`:`Đã hoàn tác ${r.okN} task trên Work`)})}
+async function syncMany(ts,mode){const q=ts.slice();let okN=0,bad=0,msg='';const w=async()=>{while(q.length){const t=q.shift();if(await syncTask(t,mode))okN++;else{bad++;msg=msg||WS[t.tid+'m']||''}}};await Promise.all([w(),w(),w()]);planSave();render();return {okN,bad,msg}}
+async function writePlanned(ts,label){if(staleGuard()||!ts.length)return;toast(`Đang ghi ${ts.length} task lên Work…`);const {okN,bad,msg}=await syncMany(ts,'plan');
+  toast(bad?`${label}: ghi được ${okN} task, ${bad} task lỗi${msg?' – '+msg:''} (bấm "Ghi lại" để thử lại)`:`${label}: đã ghi ${okN} task lên Work (người làm + hạn ${fmtD(TMRD())})`,bad?null:'Hoàn tác',async()=>{const ids=ts.map(t=>t.tid);ts.forEach(t=>delete PLAN[t.tid]);planSave();const r=await syncMany(ts,'undo');toast(r.bad?`Hoàn tác: ${r.bad} task lỗi`:`Đã hoàn tác ${r.okN} task trên Work`)})}
 function planSave(){try{const o={};Object.keys(PLAN).forEach(k=>{const t=TASKS.find(x=>x.tid==k);if(t)o[k]=t.new});localStorage.setItem(TMRK,JSON.stringify(o))}catch(e){}planPush()}
 /* Kế hoạch dùng chung: lưu lên Google Sheet (tab _plan) để mọi người mở điều phối thấy cùng một kế hoạch */
 const PDEV=(()=>{try{let d=localStorage.getItem('b2dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('b2dev',d)}return d}catch(e){return 'x'}})();
@@ -3196,7 +3196,7 @@ async function cFetch(q,ms){const c=cCfg();if(!c.url)return null;const ctl=new A
   try{const r=await fetch(c.url+(c.url.includes('?')?'&':'?')+(c.key?'key='+encodeURIComponent(c.key):'k=0')+(q||''),{signal:ctl.signal,redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.err||'Cache lỗi');return j}finally{clearTimeout(tm)}}
 async function cGet(){const j=await cFetch('');if(!j||!j.b64)return null;const bin=Uint8Array.from(atob(j.b64),ch=>ch.charCodeAt(0));
   const txt=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt)}
-function cApply(c,src){LOCS=c.locs||{};const lim=ymd(new Date(Date.now()-(typeof LIST_DAYS!=='undefined'?LIST_DAYS:90)*864e5));applyOpen((c.open||[]).filter(p=>!p.created_at||String(p.created_at).slice(0,10)>=lim));const n=processDone(c.done||[]);DONEINFO={st:'ok',n,at:new Date(c.at)};CAT=c.at;
+function cApply(c,src){LOCS=c.locs||{};try{wrKeep(c)}catch(e){}const lim=ymd(new Date(Date.now()-(typeof LIST_DAYS!=='undefined'?LIST_DAYS:90)*864e5));applyOpen((c.open||[]).filter(p=>!p.created_at||String(p.created_at).slice(0,10)>=lim));const n=processDone(c.done||[]);DONEINFO={st:'ok',n,at:new Date(c.at)};CAT=c.at;
   if(src!=='máy')try{KV.set('v3',{at:c.at,locs:LOCS,open:c.open,done:c.done})}catch(e){}
   setChip('',`Dữ liệu ${src==='máy'?'':'Sheet '}lúc ${hm(c.at)}`);$('chip').title=`Đồng bộ từ Work qua Google Sheet mỗi 15 phút · ${c.open.length} đơn mở · ${c.done.length} đơn đã xong 60 ngày. Bấm nút tải lại để lấy trực tiếp từ Work.`;render()}
 function cPollStart(){clearInterval(CPOLL);CPOLL=setInterval(async()=>{if(CBUSY||document.hidden||!$('modal').hidden)return;CBUSY=true;
@@ -3224,7 +3224,14 @@ $('load').onclick=async function(){const first=$('main').hidden;const c0=cCfg();
   catch(e){setChip('err','Không đọc được Google Sheet');if(!painted){$('boot').hidden=false;$('bootMsg').innerHTML=`<span class="er">Không lấy được danh sách task từ Google Sheet: ${esc(e.message)}</span>`}else toast('Không đọc được Google Sheet: '+e.message)}};
 /* ghi lên Work thành công → sửa dòng trong bộ nhớ + gửi về Sheet */
 const CQ=new Map();let CT=null;
-function cQueue(p){if(!p)return;CQ.set(p.id,p);clearTimeout(CT);CT=setTimeout(cFlush,800)}
+/* Nhớ các đơn vừa ghi lên Work: nếu gói dữ liệu Sheet về sau được tải từ Work TRƯỚC lúc ghi thì giữ bản đã ghi, không hiện lại "chưa ghi" */
+function wrGet(){try{return JSON.parse(localStorage.getItem('b2wr2')||'{}')}catch(e){return {}}}
+function wrSet(o){try{localStorage.setItem('b2wr2',JSON.stringify(o))}catch(e){}}
+function wrKeep(c){const W=wrGet(),now=Date.now(),start=(c.at||now)-(c.ms||0)-120e3;let n=0,ch=false;
+  Object.keys(W).forEach(k=>{const w=W[k];if(!w||now-w.at>3*3600e3||w.at<=start){delete W[k];ch=true;return}
+    const i=(c.open||[]).findIndex(p=>p.id==w.p.id);if(i>=0){c.open[i]=w.p;n++}else{(c.open||(c.open=[])).push(w.p);n++}});
+  if(ch)wrSet(W);return n}
+function cQueue(p){if(!p)return;CQ.set(p.id,p);try{const W=wrGet();W[p.id]={at:Date.now(),p};wrSet(W)}catch(e){}clearTimeout(CT);CT=setTimeout(cFlush,800)}
 async function cFlush(){const c=cCfg();if(!c.url||!CQ.size)return;const rows=[...CQ.values()];CQ.clear();
   try{const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(c.key?{key:c.key,rows}:{rows}),redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.err);
     if(j.meta&&j.meta.at)CAT=Math.max(CAT,j.meta.at);try{KV.set('v3',{at:CAT||Date.now(),locs:LOCS,open:OPENROWS,done:DONEROWS})}catch(e){}setChip('',`Đã ghi Work + Sheet lúc ${hm(Date.now())}`)}
