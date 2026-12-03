@@ -879,7 +879,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <b id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 03/12/2026 15:45</b></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <b id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 03/12/2026 15:55</b></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -1169,8 +1169,10 @@ function shiftPill(sf){if(!sf)return '<span class="pill p-rm">chưa có lịch</
 const unavailable=sf=>!!sf&&(sf.off||sf.leave);
 function toast(t,act,fn){const e=$('toast');e.textContent=t;if(act){const b=document.createElement('button');b.className='tbtn';b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.append(' ',b)}e.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>e.hidden=true,act?7000:(/lỗi|từ chối/i.test(t)?10000:2600))}
 /* ---------- ghi lên Work: người thực hiện + hạn (date_end) ---------- */
-const wTok=()=>(($('tok2')&&$('tok2').value.trim())||tok()).replace(/^Bearer\s+/i,'');
-async function setField(tid,field,value){try{const r=await fetch(API+'/projects/mass-update-field-task-input',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+wTok()},body:JSON.stringify({field,value:String(value),id:String(tid)})});
+/* Ghi task lên Work (mass-update-field-task-input) dùng token ODS (sub 0) – token wshr sub 958 bị Work báo lỗi 422 */
+const wTok=()=>(($('tok2')&&$('tok2').value.trim())||(typeof STAFF_TOKEN!=='undefined'&&STAFF_TOKEN)||tok()).replace(/^Bearer\s+/i,'');
+/* Gửi dạng form-data giống app Work (đã chạy được với date_end trong script PowerShell) */
+async function setField(tid,field,value){try{const fd=new FormData();fd.append('id',String(tid));fd.append('field',field);fd.append('value',String(value));const r=await fetch(API+'/projects/mass-update-field-task-input',{method:'POST',headers:{Authorization:'Bearer '+wTok(),'x-locale':'vi',Accept:'application/json'},body:fd});
   const tx=await r.text();let j=null;try{j=JSON.parse(tx)}catch(e){}const ok=r.ok&&!!j&&!(j.error||j.status===false||j.status===0||j.status==='0'||j.success===false||j.data===false||(+j.code>=400));if(!ok)console.warn('[ghi Work] task',tid,field,value,'→',r.status,tx.slice(0,300));
   return {ok,msg:ok?'':('Work từ chối ('+(j&&j.code||r.status)+'): '+String(j&&(j.message||j.msg)||tx).slice(0,160))}}catch(e){return {ok:false,msg:'Không gọi được API ('+e.message+')'}}}
 if(DEFAULT_TOKEN){try{localStorage.removeItem('b2tok')}catch(e){}}else{try{const t=localStorage.getItem('b2tok');if(t){$('tok').value=t;$('rem').checked=true}}catch(e){}}
