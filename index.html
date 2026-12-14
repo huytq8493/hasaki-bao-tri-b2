@@ -879,7 +879,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <b id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 14/12/2026 09:03</b></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <b id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 14/12/2026 10:37</b></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -2165,11 +2165,24 @@ function mParse(A1,A2){const H=hdrIdx(A1,{br:['chi nhanh'],name:['may'],sku:['sk
     if(!next&&last&&fq&&fq.mo)next=addMon(last,fq.mo);
     rows.push({br,key:mKey(br),name,sku,sn:g(r,'sn'),last,next,buy:iBuy>=0?pDate(r[iBuy]):'',note:g(r,'note'),freq:fq?fq.txt:'',grp:fq&&fq.grp||'',svc:fq&&fq.svc||''})});
   return {rows,freq}}
+/* Bổ sung máy từ WMS: tài sản In-BIN (tab "Tài sản WMS (SPA)") có SKU trong bảng tần suất bảo trì nhưng chưa có dòng trên sheet "Máy và số SN" (so theo SN / QR, cùng chi nhánh) */
+function mWmsAug(T,p){try{if(!T||!p||!p.freq)return 0;const A=gTable(T),h=A[0].map(x=>unacc(x).toLowerCase().trim());const ix=n=>h.findIndex(x=>x===n);
+  const iK=ix('kho'),iS=ix('sku'),iN=ix('ten san pham'),iQ=ix('qr code'),iSn=ix('serial'),iSt=ix('trang thai ton');if([iK,iS,iN,iSt].some(i=>i<0))return 0;
+  const nk=v=>String(v||'').replace(/\s+/g,'').toUpperCase();const have=new Set(),shCnt={},wCnt={},added={};p.rows.forEach(r=>{const s=nk(r.sn);if(s)have.add(r.key+'|'+s);const k=r.key+'|'+r.sku;shCnt[k]=(shCnt[k]||0)+1});let n=0;
+  const W=A.slice(1).filter(r=>String(r[iSt]||'').toUpperCase()==='IN-BIN'&&p.freq['S'+String(r[iS]||'').replace(/\.0$/,'').trim()]);
+  W.forEach(r=>{const k=mKey(String(r[iK]||''))+'|'+String(r[iS]||'').replace(/\.0$/,'').trim();wCnt[k]=(wCnt[k]||0)+1});
+  /* chỉ thêm phần WMS nhiều hơn sheet (cùng chi nhánh + SKU), tránh nhân đôi máy có SN trên sheet ghi khác WMS */
+  W.forEach(r=>{const sku=String(r[iS]||'').replace(/\.0$/,'').trim(),fq=p.freq['S'+sku];
+    const br=String(r[iK]||'').trim(),key=mKey(br),sn=String(r[iSn]||'').trim(),qr=iQ>=0?String(r[iQ]||'').trim():'';if(!key)return;const kk=key+'|'+sku;
+    if((sn&&have.has(key+'|'+nk(sn)))||(qr&&have.has(key+'|'+nk(qr))))return;if((added[kk]||0)>=(wCnt[kk]||0)-(shCnt[kk]||0))return;added[kk]=(added[kk]||0)+1;const id=sn||qr;if(id)have.add(key+'|'+nk(id));
+    const name=String(r[iN]||'').replace(/\s*\/\s*(máy|cái|bộ|cây)\s*\*?\s*$/i,'').trim();
+    p.rows.push({br,key,name,sku,sn:id,last:'',next:'',buy:'',note:'Từ WMS (In-BIN), chưa có dòng trên sheet "Máy và số SN"'+(qr?' · QR '+qr:''),freq:fq.txt,grp:fq.grp||'',svc:fq.svc||'',wms:1});n++});
+  return n}catch(e){console.warn('mWmsAug',e);return 0}}
 async function mLoad(manual){const id=mSid(mUrl());if(!id){MACH.st='er';MACH.msg='Link Google Sheet không hợp lệ';mcRender();return}
   MACH={...MACH,st:'run',msg:''};mcRender();
   try{const gid=(mUrl().match(/[#&?]gid=(\d+)/)||[])[1]||(id==='1A5r6S1Ocz_g3qt0EDe7a3Q4Rq4bZw98a0GnYqstOSqI'?'542666239':'0');
     const csv1=fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>{if(/^\s*</.test(t))throw new Error('Không phải CSV');return csvParse(t)});
-    const [A1x,t2,t3]=await Promise.all([csv1.catch(()=>null),gviz(id,MS2).catch(()=>null),gvizH0(id,MS3).catch(()=>null)]);
+    const [A1x,t2,t3,tW]=await Promise.all([csv1.catch(()=>null),gviz(id,MS2).catch(()=>null),gvizH0(id,MS3).catch(()=>null),gviz(id,'Tài sản WMS (SPA)','&range=A1:N30000&headers=1').catch(()=>null)]);
     const locs=t3?mParseLocs(gTable(t3)):{};
     let p=null,src='Google Sheet',warn='';
     if(A1x){try{p=mParse(A1x,t2?gTable(t2):null)}catch(e){p=null}}
@@ -2181,9 +2194,10 @@ async function mLoad(manual){const id=mSid(mUrl());if(!id){MACH.st='er';MACH.msg
       const tot=+((t1.rows.concat([]).map(r=>(r.c||[]).map(gCell).join(' ')).join(' ')+' '+t1.cols.map(c=>c.label).join(' ')).match(/\((\d+)\s*máy\)/)||[])[1]||0;
       if(tot&&p.rows.length<tot)warn=`Sheet đang bật bộ lọc: chỉ đọc được ${p.rows.length}/${tot} máy — hãy tắt bộ lọc trên Google Sheet.`;}
     if(!p.rows.length)throw new Error('Sheet không có dòng máy nào');
+    const nW=mWmsAug(tW,p);if(nW)src='Google Sheet + WMS';
     if(warn){const c=lsG('b2mach');let cj=null;try{cj=c&&JSON.parse(c)}catch(_){}if(cj&&cj.rows&&cj.rows.length>p.rows.length){const fk=r=>[r.key,String(r.sn||'').toUpperCase(),r.name].join('|'),F=new Map(p.rows.map(r=>[fk(r),r]));cj.rows=cj.rows.map(r=>F.get(fk(r))||r);MACH={st:'cache',rows:cj.rows,locs:Object.keys(locs).length?locs:(cj.locs||{}),at:new Date(cj.at),msg:warn};mcRender();if(!$('viewBoard').hidden)bRender();return}}
-    MXSEL.clear();MACH={st:'ok',rows:p.rows,freq:p.freq,locs,at:new Date(),msg:warn,src:'Google Sheet'};lsS('b2mach',JSON.stringify({rows:p.rows,locs,at:MACH.at.toISOString()}));
-    if(manual)toast(`Đã tải ${p.rows.length} máy từ Google Sheet`)}
+    MXSEL.clear();MACH={st:'ok',rows:p.rows,freq:p.freq,locs,at:new Date(),msg:warn,src,nW};lsS('b2mach',JSON.stringify({rows:p.rows,locs,at:MACH.at.toISOString()}));
+    if(manual)toast(`Đã tải ${p.rows.length} máy từ Google Sheet${nW?` (thêm ${nW} máy In-BIN từ WMS chưa có trên sheet)`:''}`)}
   catch(e){const c=lsG('b2mach');if(c&&!MACH.rows.length){try{const j=JSON.parse(c);MACH={st:'cache',rows:j.rows,locs:j.locs||{},at:new Date(j.at),msg:e.message}}catch(_){MACH={st:'er',rows:[],msg:e.message}}}else MACH={...MACH,st:MACH.rows.length?'cache':'er',msg:e.message}}
   mcRender();if(!$('viewBoard').hidden)bRender()}
 async function lLoad(manual){if(!(lsG('b2lUrl')||'')){LANH={...LANH,st:'none'};mcRender();return}const __u=lsG('b2lUrl');const id=mSid(__u);if(!id){LANH.st='er';LANH.msg='Link Google Sheet không hợp lệ';mcRender();return}
