@@ -879,7 +879,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <b id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 14/12/2026 10:37</b></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <b id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 14/12/2026 10:51</b></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -2553,7 +2553,12 @@ function mTypeIdx(){const O=typeof OPENROWS!=='undefined'&&OPENROWS||[],Dn=typeo
   const M=new Map();let D=null;try{D=typeof weq==='function'?weq():null}catch(e){}const RS={};if(D&&D.ps)Object.entries(D.ps).forEach(([ms,svs])=>(svs||[]).forEach(sv=>(RS[String(sv)]??=new Set()).add(String(ms))));
   [...O,...Dn].forEach(p=>{const c=(p.data&&!Array.isArray(p.data)&&p.data.configs)||{};const sv=(String(c.service_sku||'').match(/^\d+/)||[])[0];const ms=sv&&RS[sv];const L=LOCS[c.chinhanh00];if(!ms||!L)return;const bk=mKey(L.name);
     ms.forEach(sku=>{const kk=bk+'|'+sku;let a=M.get(kk);if(!a)M.set(kk,a=[]);a.push(p)})});MTYX=M;MTYK=k;return M}
-function mWLType(r){const L=mTypeIdx().get(r.key+'|'+String(r.sku));return L&&L.length?mWLPick(L):null}
+const mSnIds=sn=>mSnOK(sn)?[...new Set([mSnK(sn),...mLinks(mSnK(sn))])].filter(x=>x&&x.length>=4).map(x=>x.replace(/\s+/g,'')):[];
+/* Bỏ task đã gắn S/N của MÁY KHÁC cùng loại ở cùng chi nhánh (vd 3 máy Laser: task có SN máy M2 không được tính cho M1, M3) */
+function mWLType(r,sib){let L=mTypeIdx().get(r.key+'|'+String(r.sku));if(!L||!L.length)return null;
+  const own=new Set(mSnIds(r.sn)),oth=(sib||[]).filter(x=>!own.has(x));
+  if(oth.length)L=L.filter(p=>{const T=new Set(mToks(p));return !oth.some(x=>T.has(x))||[...own].some(x=>T.has(x))});
+  return L.length?mWLPick(L):null}
 /* Dự phòng thứ 2 (máy không có SN / không có dịch vụ ODS, vd THERMAGE): task CÙNG chi nhánh có tên máy trong tên task */
 const mNT=s=>unacc(s).toLowerCase().match(/[a-z0-9]+/g)||[];
 const M_STOP=new Set(['may','he','thong','thiet','bi','cai','bo','loai','va','cho']),M_GEN=new Set(['lanh','giat','say','tinh','nuoc','nong','am','quat','camera','in','hut','bui','den','tu','ghe','giuong','ban','xong','dien','tay','cam','dau','khi','mun','dau']);
@@ -2570,10 +2575,10 @@ async function mWLFetch(sn){const S=mSnK(sn);const to=ymd(new Date(Date.now()+86
   const {best,op}=mWLPick(rows);
   MWL[S]={at:Date.now(),...(best||{d:''}),op};return MWL[S]}
 const mFreqMo=r=>{const m=String(r.freq||'').match(/(\d+)\s*(tháng|thang|th|m)?/i);return m?+m[1]:0};
-function mApplyWL(rows){const CNT={};(rows||[]).forEach(r=>{const k=r.key+'|'+r.sku;CNT[k]=(CNT[k]||0)+1});(rows||[]).forEach(r=>{if(!('l0' in r)){r.l0=r.last||'';r.n0=r.next||''}
+function mApplyWL(rows){const CNT={},SIB={};(rows||[]).forEach(r=>{const k=r.key+'|'+r.sku;CNT[k]=(CNT[k]||0)+1;(SIB[k]??=[]).push(...mSnIds(r.sn))});(rows||[]).forEach(r=>{if(!('l0' in r)){r.l0=r.last||'';r.n0=r.next||''}
   const w0=mSnOK(r.sn)&&MWL[mSnK(r.sn)],lc=mSnOK(r.sn)?mWLLocal(r.sn):null;let w=w0;
   if(lc){const lb=lc.best;w={...(w0||{}),op:lc.op};if(lb&&(!w0||!w0.d||lb.f>(w0.f||w0.d)))Object.assign(w,lb)}
-  const ty=mWLType(r);if(ty){const tb=ty.best;if(!w)w={};if(tb&&(!w.d||tb.f>(w.f||w.d)))Object.assign(w,tb,{ty:1});if(!w.op&&ty.op)w.op=ty.op;if(!w.d&&!w.op)w=w0}
+  const ty=mWLType(r,SIB[r.key+'|'+r.sku]);if(ty){const tb=ty.best;if(!w)w={};if(tb&&(!w.d||tb.f>(w.f||w.d)))Object.assign(w,tb,{ty:1});if(!w.op&&ty.op)w.op=ty.op;if(!w.d&&!w.op)w=w0}
   if(CNT[r.key+'|'+r.sku]===1){const nm=mWLName(r);if(nm){const nb=nm.best;if(!w)w={};if(nb&&(!w.d||nb.f>(w.f||w.d)))Object.assign(w,nb,{ty:2});if(!w.op&&nm.op)w.op=nm.op;if(!w.d&&!w.op)w=w0}}
   r.last=r.l0;r.next=r.n0;r.wt=null;r.wo=w&&w.op||null;r.wq=mSnOK(r.sn)?(w?'ok':'wait'):'nosn';
   if(w&&w.d){r.wt=w;if(!r.l0||w.d>=r.l0){r.last=w.d;const mo=mFreqMo(r);
