@@ -886,7 +886,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 18/12/2026 14:57</i></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 18/12/2026 16:48</i></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -3645,7 +3645,7 @@ async function cFetch(q,ms){const c=cCfg();if(!c.url)return null;const ctl=new A
 window.cCfg=cCfg;window.cFetch=cFetch;
 async function cGet(){const j=await cFetch('');if(!j||!j.b64)return null;const bin=Uint8Array.from(atob(j.b64),ch=>ch.charCodeAt(0));
   const txt=await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt)}
-function cApply(c,src){LOCS=c.locs||{};const hrNew=!!(c.sched&&c.sched!==window.CSCHED&&window.CSCHED);if(c.sched)window.CSCHED=c.sched;if(c.leaves)window.CLEAVE=c.leaves;if(hrNew&&!tok()){try{loadSched();loadLeaves()}catch(e){}}try{wrKeep(c)}catch(e){}const lim=ymd(new Date(Date.now()-(typeof LIST_DAYS!=='undefined'?LIST_DAYS:90)*864e5));applyOpen((c.open||[]).filter(p=>!p.created_at||String(p.created_at).slice(0,10)>=lim));const n=processDone(c.done||[]);DONEINFO={st:'ok',n,at:new Date(c.at)};CAT=c.at;
+function cApply(c,src){LOCS=c.locs||{};const hrNew=!!(c.sched&&c.sched!==window.CSCHED&&(window.CSCHED||(typeof SCHEDINFO!=='undefined'&&SCHEDINFO.st!=='ok'&&SCHEDINFO.st!=='run'&&SCHEDINFO.st!=='')));if(c.sched)window.CSCHED=c.sched;if(c.leaves)window.CLEAVE=c.leaves;if(hrNew&&!tok()){try{loadSched();loadLeaves()}catch(e){}}try{wrKeep(c)}catch(e){}const lim=ymd(new Date(Date.now()-(typeof LIST_DAYS!=='undefined'?LIST_DAYS:90)*864e5));applyOpen((c.open||[]).filter(p=>!p.created_at||String(p.created_at).slice(0,10)>=lim));const n=processDone(c.done||[]);DONEINFO={st:'ok',n,at:new Date(c.at)};CAT=c.at;
   if(src!=='máy')try{KV.set('v3',{at:c.at,locs:LOCS,open:c.open,done:c.done})}catch(e){}
   setChip('',`Dữ liệu ${src==='máy'?'':'Sheet '}lúc ${hm(c.at)}`);$('chip').title=`Đồng bộ từ Work qua Google Sheet mỗi 15 phút · ${c.open.length} đơn mở · ${c.done.length} đơn đã xong 60 ngày. Bấm nút tải lại để lấy trực tiếp từ Work.`;render()}
 function cPollStart(){clearInterval(CPOLL);CPOLL=setInterval(async()=>{if(CBUSY||document.hidden||!$('modal').hidden)return;CBUSY=true;
