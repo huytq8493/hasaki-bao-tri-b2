@@ -886,7 +886,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 18/12/2026 17:05</i></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 18/12/2026 18:08</i></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -902,7 +902,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
     <button role="tab" id="tabR" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 17v-5M12 17V7M16 17v-8"/></svg>Report</button>
     <button role="tab" id="tabB" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Điều phối</button>
     <button role="tab" id="tabT" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Task</button>
-    <button role="tab" id="tabM" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Máy móc</button>
+    <button role="tab" id="tabM" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Lịch định kỳ</button>
     <button role="tab" id="tabC" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8l-3 6h6zM19 8l-3 6h6zM5 8h14"/></svg>Cân tải</button>
     <button role="tab" id="tabE" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 10h2l1.5-3 2 6 1.5-3h3"/></svg>Thiết bị</button>
     <button role="tab" id="tabW" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8 12l2.5 2.5L16 9"/></svg>Báo cáo tuần</button>
@@ -1122,7 +1122,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
     <p class="sub" id="mdSub"></p>
     <div id="mdBody"></div>
     <div class="mxbar"><label>Ngày làm <input type="date" id="mdDate"></label><label>Người làm <select id="mdWho1"></select></label><label>+ người 2 <select id="mdWho2"></select></label></div>
-    <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="btn sec" id="mdGo">Xem ở tab Máy móc</button><button class="btn sec" id="mdCopy">Sao chép nội dung</button><button class="btn" id="mdXlsx">Xuất Excel tạo task</button></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button class="btn sec" id="mdGo">Xem ở tab Lịch định kỳ</button><button class="btn sec" id="mdCopy">Sao chép nội dung</button><button class="btn" id="mdXlsx">Xuất Excel tạo task</button></div>
   </div>
 </div>
 <div class="modal" id="pair" hidden role="dialog" aria-modal="true" aria-labelledby="prT">
@@ -1187,7 +1187,7 @@ async function wqSend(tid,field,value){const c=window.cCfg?window.cCfg():{};if(!
   try{const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({wq:{add:[{id,tid,field,value}]}}),redirect:'follow'});const j=await r.json();
     if(!j.ok)return {ok:false,msg:'Sheet từ chối: '+(j.err||'lỗi')};if((j.rej||[]).includes(id))return {ok:false,msg:'Task không nằm trong danh sách B2 đang mở trên Sheet'};
     WQP.set(id,{tid,field,value,at:Date.now()});clearTimeout(WQT);WQT=setTimeout(wqPoll,20e3);
-    if(Date.now()-WQTS>4000){WQTS=Date.now();toast('Đã gửi yêu cầu ghi lên Work – agent trên máy sẽ ghi trong khoảng 1 phút')}return {ok:true,queued:true}}
+    if(Date.now()-WQTS>4000){WQTS=Date.now();toast('Đã gửi yêu cầu ghi lên Work – máy chạy extension Đồng bộ Task B2 sẽ ghi trong khoảng 1 phút')}return {ok:true,queued:true}}
   catch(e){return {ok:false,msg:'Không gửi được yêu cầu ghi: '+e.message}}}
 async function wqPoll(){if(!WQP.size)return;try{const j=await window.cFetch('&wqs='+[...WQP.keys()].join(','),20000);const fail=[];
     (j&&j.items||[]).forEach(x=>{const w=WQP.get(x.id);if(!w)return;if(x.st==='ok')WQP.delete(x.id);else if(x.st){WQP.delete(x.id);fail.push(`#${w.tid}: ${x.msg}`)}});
@@ -2370,7 +2370,7 @@ let MDLG=null;
 function mNice(k,fb){const l=Object.values(LOCS||{}).find(l=>mKey(l.name)===k);return l?l.name:String(fb||'').replace(/^SPA\s*-\s*/i,'Clinic ')}
 let MFRESHP=null,MFRESHT=0;function mFresh(force){if(MFRESHP)return MFRESHP;if(!force&&((MACH.st==='ok'&&MACH.at&&Date.now()-MACH.at<180e3)||Date.now()-MFRESHT<60e3))return Promise.resolve();
   MFRESHT=Date.now();MFRESHP=Promise.resolve(mLoad(!!force)).then(()=>{mApplyAll();if(!$('mDlg').hidden&&MDLG)mReopen()}).finally(()=>{MFRESHP=null});if(!$('mDlg').hidden&&MDLG)setTimeout(()=>{if(!$('mDlg').hidden&&MDLG&&MACH.st==='run')mReopen()},0);return MFRESHP}
-function mOpenDlg(store,A){setTimeout(()=>mFresh(false),0);const k=mStoreKey(store),L=MACH.rows.filter(r=>r.key===k);if(!L.length){toast('Chưa có danh sách máy cho chi nhánh này');return}
+function mOpenDlg(store,A){setTimeout(()=>mFresh(false),1500);const k=mStoreKey(store),L=MACH.rows.filter(r=>r.key===k);if(!L.length){toast('Chưa có danh sách máy cho chi nhánh này');return}
   const h=mH(),due=L.filter(r=>['over','soon'].includes(mStat(r,A,h))).sort((a,b)=>(a.next||'9').localeCompare(b.next||'9')),none=L.filter(r=>mStat(r,A,h)==='none'),rest=L.filter(r=>!due.includes(r)&&!none.includes(r));
   const ot=TASKS.filter(t=>mStoreKey(t.store)===k&&mTaskTech(t));
   const nice=mNice(k,L[0].br);MDLG={br:nice,due,A,store};
@@ -2718,9 +2718,10 @@ const M_DEF_LAST='2026-01-01';
 function mApplyAll(){mApplyWL(MACH.rows);if(typeof LANH!=='undefined'&&LANH&&LANH.rows)mApplyWL(LANH.rows)}
 let MWLQ=null,MWLRUN=false,MWLN={d:0,n:0};
 async function mWLRun(list,onEach,wk=4){let i=0;const w=async()=>{while(i<list.length){const sn=list[i++];try{await mWLFetch(sn)}catch(e){if(/Token/.test(e.message))return}onEach&&onEach()}};await Promise.all(Array.from({length:wk},w));mWLSave()}
-const mWLStale=sn=>{const w=MWL[mSnK(sn)];return !w||Date.now()-w.at>MWL_TTL};
+const MWLTRY=new Set();const mWLStale=sn=>{const w=MWL[mSnK(sn)];return !w||Date.now()-w.at>MWL_TTL};
 let _mwlT=null;function mWLRefresh(){clearTimeout(_mwlT);_mwlT=setTimeout(()=>{mApplyAll();mcRender();if(!$('viewBoard').hidden&&typeof bRender==='function')bRender();if(!$('mDlg').hidden&&MDLG)mReopen()},400)}
 function mReopen(){const ck=new Set([...document.querySelectorAll('#mdBody .mck')].filter(x=>x.checked).map(x=>x.dataset.i)),o=MDLG,sc=document.querySelector('#mdBody .tbl')?.scrollTop||0;mOpenDlg(o.store,o.A);if(MDLG){MDLG.wl=true;MDLG.touched=o.touched}if(o.touched)document.querySelectorAll('#mdBody .mck').forEach(x=>x.checked=ck.has(x.dataset.i));const t=document.querySelector('#mdBody .tbl');if(t)t.scrollTop=sc;if(typeof mdAllSync==='function')mdAllSync()}
+{const _r=mReopen;let c=0,t0=0;mReopen=function(){const n=Date.now();if(n-t0>3000){t0=n;c=0}if(++c>4){console.warn('[máy] chặn mở lại popup liên tục');return}return _r.apply(this,arguments)}} /* chống treo: tối đa 4 lần mở lại popup / 3 giây */
 async function mWLSweep(){if(MWLRUN||!tok())return;const all=[...(MACH.rows||[]),...((typeof LANH!=='undefined'&&LANH&&LANH.rows)||[])];
   const list=[...new Set(all.filter(r=>mSnOK(r.sn)).map(r=>r.sn.trim()))].filter(mWLStale);if(!list.length)return;
   MWLRUN=true;MWLN={d:0,n:list.length};try{await mWLRun(list,()=>{MWLN.d++;if(MWLN.d%15===0)mWLRefresh()},3)}finally{MWLRUN=false;mWLRefresh()}}
@@ -2730,8 +2731,8 @@ setTimeout(function mWLWait(){const ready=!$('main').hidden&&MACH.rows.length&&(
 {const _o=mcRender;mcRender=function(){mApplyAll();return _o.apply(this,arguments)}}
 {const _o=bRender;bRender=function(){mApplyAll();return _o.apply(this,arguments)}}
 {const _o=mOpenDlg;mOpenDlg=function(store,A){mApplyAll();_o(store,A);if($('mDlg').hidden||!MDLG)return;
-  const ds=MDLG.ds,src=ds==='lanh'?LANH:MACH,k=mStoreKey(store);const need=[...new Set((src.rows||[]).filter(r=>r.key===k&&mSnOK(r.sn)).map(r=>r.sn.trim()))].filter(mWLStale);
-  if(need.length&&!MDLG.wl){MDLG.wl=true;const id=MDLG;mWLRun(need,null,6).then(()=>{if(MDLG===id&&!$('mDlg').hidden){mApplyAll();mReopen()}mcRender()})}}}
+  const ds=MDLG.ds,src=ds==='lanh'?LANH:MACH,k=mStoreKey(store);const need=tok()?[...new Set((src.rows||[]).filter(r=>r.key===k&&mSnOK(r.sn)).map(r=>r.sn.trim()))].filter(sn=>mWLStale(sn)&&!MWLTRY.has(sn)):[];
+  if(need.length&&!MDLG.wl){MDLG.wl=true;need.forEach(sn=>MWLTRY.add(sn)); /* mỗi SN chỉ tra 1 lần/phiên – tránh vòng lặp mở lại popup làm treo trang */const id=MDLG;mWLRun(need,null,6).then(()=>{if(MDLG===id&&!$('mDlg').hidden){mApplyAll();mReopen()}mcRender()})}}}
 
 $('mdBody').addEventListener('change',()=>{if(MDLG)MDLG.touched=true});
 
