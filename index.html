@@ -886,7 +886,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 18/12/2026 18:08</i></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 20/12/2026 21:27</i></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -3274,9 +3274,9 @@ const KACT=['Khảo sát','Lắp đặt','Tháo dỡ','Di dời','Vệ sinh','B�
 const KBC={'Máy / thiết bị':'Lắp đặt + Vệ sinh + Bảo trì định kỳ / Bảo dưỡng + Sửa chữa','Linh kiện':'Sửa chữa + Thay mới','Nội thất / kệ':'Lắp đặt + Sửa chữa','Thiết bị cầm tay':'Sửa chữa','Phương tiện':'Sửa chữa + Bảo trì định kỳ / Bảo dưỡng','PCCC':'Nạp + Thay mới'};
 async function kSvLoad(id){try{const T=await gviz(id,'Dịch vụ HasaDone (SMP)','&headers=1');const A=gTable(T),h=A[0].map(x=>unacc(String(x)).toLowerCase().trim());
   const i=n=>h.indexOf(n),iS=i('sku'),iN=i('ten dich vu'),iO=i('doi tuong'),iT=i('trang thai'),iU=i('cap nhat luc'),iId=i('id smp');const M={};let at='';
-  A.slice(1).forEach(r=>{if(!at&&iU>=0&&r[iU])at=r[iU];if(iT>=0&&!/đang bán/i.test(r[iT]||''))return;const o=String(r[iO]||'').trim();if(!o)return;const nmS=String(r[iN]||'');const act=nmS.split(' - ')[0].trim();
+  A.slice(1).forEach(r=>{if(!at&&iU>=0&&r[iU])at=r[iU];if(iT>=0&&!/đang bán/i.test(r[iT]||''))return;const o=String(r[iO]||'').split(' · ')[0].trim().toLowerCase();if(!o)return;const nmS=String(r[iN]||'');const act=nmS.split(' - ')[0].trim();
     ((M[o]??={})[act]??=[]).push({sku:r[iS]||'',nm:nmS,id:iId>=0?r[iId]:''})});KSV=M;KSVAT=at}catch(e){KSV=null}}
-function kCov(o){const m=KHO_MX[o],bc=(m&&m[1])||'';const live=KSV?(KSV[o]||{}):null,snap=(m&&m[2])||{};
+function kCov(o){const m=KHO_MX[o],bc=(m&&m[1])||'Lắp đặt + Vệ sinh + Bảo trì định kỳ / Bảo dưỡng + Sửa chữa'; /* chưa có bộ chuẩn → mặc định như máy/thiết bị */const live=KSV?(KSV[String(o).toLowerCase()]||{}):null,snap=(m&&m[2])||{};
   // gộp: danh mục SMP trên Sheet (mới nhất) + ma trận 15/12 (phòng khi danh mục trên Sheet chưa đủ / cũ hơn)
   const acts={};new Set([...Object.keys(live||{}),...Object.keys(snap)]).forEach(a=>{const n=Math.max(live&&live[a]?live[a].length:0,snap[a]||0);if(n)acts[a]=n});const tot=Object.values(acts).reduce((x,y)=>x+y,0);
   const need=bc?bc.split(' + ').map(x=>x.split(' / ').map(y=>y.trim())):[];const ok=need.filter(alts=>alts.some(a=>acts[a]));const miss=need.filter(alts=>!alts.some(a=>acts[a])).map(alts=>alts.join(' / '));
