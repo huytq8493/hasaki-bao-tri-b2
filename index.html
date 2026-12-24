@@ -886,7 +886,7 @@ button.kpi.wkf{font:inherit;color:inherit;text-align:left;cursor:pointer;width:1
 <header class="appbar">
   <div class="in">
     <div class="mark" aria-hidden="true">B2</div>
-    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 21/12/2026 11:23</i></span></div>
+    <div class="brand"><b>Tổng quan điều phối task bộ phận Hạ tầng Cơ điện tử</b><span>Bước B2 · Tiếp nhận &amp; xử lý yêu cầu · Workflow 398 · <i id="bVer" title="Phiên bản file điều phối – mọi người nên dùng cùng bản">bản 24/12/2026 10:05</i></span></div>
     <div class="right">
       <button class="cmdb" id="cmdBtn" title="Tìm nhanh task / nhân viên (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm task, chi nhánh, nhân viên…</span><kbd>Ctrl K</kbd></button>
       <span class="chip busy" id="chip"><i></i><span class="t" id="status">Đang kết nối…</span></span>
@@ -1576,11 +1576,12 @@ function dRender(){const P=dBuckets(),A=$('dA').value,B=$('dB').value;repUI();
   if($('wlSet'))$('wlSet').onclick=()=>{let v=$('wlU').value.trim().replace(/^https?:\/\/[^/]+\/api\/hr/,'');if(!/\{id\}/.test(v))return toast('Đường dẫn phải có {id}');WLURL=v;try{localStorage.setItem('b2wlurl',v)}catch(e){}WLINFO={st:''};wlEnsure($('dA').value)};
   if($('dRetry'))$('dRetry').onclick=loadDone;if($('sRetry'))$('sRetry').onclick=loadSched;
   const T=dSum(P,Object.keys(P));const dueA=T.doneA.length,rate=dueA+T.a.length?Math.round(dueA/(dueA+T.a.length)*100):null;
-  const ontime=T.done.filter(d=>!d.dl||d.day<=d.dl).length;
+  const TB=T.done.filter(d=>!d.smp),nSmp=T.done.length-TB.length; /* đơn HasaDone (SMP) tách riêng, không tính là task B2 */
+  const ontime=TB.filter(d=>!d.dl||d.day<=d.dl).length;
   const ok=DONEINFO.st==='ok',dA=T.doneA.length;
   $('dTitle').textContent=`Tổng quan ${DOW(A)} ${fmtD(A)}`;
   $('dK').innerHTML=[[ok?dA:'…',`task hạn ${fmtD(A)} đã xong`,'k-ok'],[T.a.length,`task hạn ${fmtD(A)} chờ xử lý`,'k-bad'],[ok&&rate!=null?rate+'%':'–',`hoàn thành task hạn ${fmtD(A)}${ok?` (${dA}/${dA+T.a.length})`:''}`,'k-acc'],
-    [ok?T.done.length:'…',`task đã làm ${fmtD(A)} (mọi hạn)${ok&&T.done.length?` · ${T.done.length-ontime} xong trễ hạn`:''}`,''],[T.late.length,`task quá hạn chưa xử lý (tính đến hết ${fmtD(A)})`,'k-warn'],
+    [ok?TB.length:'…',`task B2 đã làm ${fmtD(A)} (mọi hạn)${ok&&TB.length?` · ${TB.length-ontime} xong trễ hạn`:''}${nSmp?` · + ${nSmp} máy đơn HasaDone (SMP)`:''}`,''],[T.late.length,`task quá hạn chưa xử lý (tính đến hết ${fmtD(A)})`,'k-warn'],
     [T.tom.length,`task ${B===ymd(new Date(Date.now()+864e5))?'ngày mai ':''}${fmtD(B)} (${uniqT(Object.values(P).flatMap(o=>o.b)).length} theo hạn · ${uniqT(Object.values(P).flatMap(o=>o.plan)).length} đã xếp)`,'k-acc']]
     .map(([b,x,c],i)=>`<div class="kpi ${c||''}"><i class="shine"></i><em class="ki">${KICO[i]||''}</em><b>${b}</b><span>${x}</span></div>`).join('');heroRender(P,T,A,ok,rate);openRender(P,A);lvRender(A);c6Render(P,T,A);c7Render(P,T,A);countUp();
   const TK=['late','hang'];
@@ -1606,7 +1607,7 @@ function dDetail(id,k,P){P=P||dBuckets();const l=(P[id]||{})[k]||[];DSEL=[id,k];
 $('dBody').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;const [id,k]=b.dataset.d.split('|');dDetail(+id,k)});
 ['dA','dB','dWho','dTr','dZ'].forEach(i=>$(i).onchange=dRender);
 /* ---------- biểu đồ báo cáo ---------- */
-const C_OK='var(--accent)',C_HANG='var(--urg)',C_LATE='var(--late)',C_IT='var(--it)';
+const C_OK='var(--accent)',C_HANG='var(--urg)',C_LATE='var(--late)',C_IT='var(--it)',C_SMP='#8e5bd0'; /* C_SMP: đơn dịch vụ HasaDone (SMP) – không phải task B2 */
 const lg=items=>`<div class="lg">${items.map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}</div>`;
 // thanh ngang xếp chồng: rows=[{label,vals:[..]}], series=[[màu,tên]]
 function hStack(rows,series,{labelW=150,rowH=24,W=640}={}){if(!rows.length)return '<p class="sub">Không có dữ liệu.</p>';
@@ -1664,10 +1665,10 @@ function dCharts(P,T,A){const ok=DONEINFO.st==='ok';DC={P,T,A};
   $('c1').innerHTML=hStack(zs,[['var(--c-done)','Đã xong'],['var(--c-wait)','Chờ xử lý'],['var(--c-late)','Quá hạn chưa xử lý']],{labelW:62,rowH:32,W:cw('c1')});
   c1bRender(T,A,ok);
   // 2) theo nhân viên
-  const pr=ROSTER.filter(r=>P[r.id]).map(r=>({label:shortName(r.name),key:r.id,full:`${r.name} · ${r.zone}`,vals:[(P[r.id].units||P[r.id].done).length,P[r.id].a.length,P[r.id].late.length]})).filter(r=>r.vals.some(v=>v)).sort((a,b)=>(b.vals[1]+b.vals[2])-(a.vals[1]+a.vals[2])||b.vals[0]-a.vals[0]);
+  const pr=ROSTER.filter(r=>P[r.id]).map(r=>({label:shortName(r.name),key:r.id,full:`${r.name} · ${r.zone}`,vals:[(P[r.id].units||P[r.id].done).filter(d=>!d.smp).length,P[r.id].a.length,P[r.id].late.length]})).filter(r=>r.vals.some(v=>v)).sort((a,b)=>(b.vals[1]+b.vals[2])-(a.vals[1]+a.vals[2])||b.vals[0]-a.vals[0]);
   $('c2').innerHTML=hStack(pr,[['var(--c-done)','Đã đóng trong ngày (subtask, task không có subtask)'],['var(--c-wait)','Chờ xử lý'],['var(--c-late)','Quá hạn chưa xử lý']],{labelW:cw('c2')<480?96:120,W:cw('c2')});
   // 3) hoàn thành theo giờ
-  const hrs=Array.from({length:18},(_,i)=>i+6),cnt=hrs.map(h=>T.done.filter(d=>+d.fin.slice(11,13)===h||(h===6&&+d.fin.slice(11,13)<6)||(h===23&&+d.fin.slice(11,13)>23)).length);
+  const hrs=Array.from({length:18},(_,i)=>i+6),cnt=hrs.map(h=>T.done.filter(d=>!d.smp).filter(d=>+d.fin.slice(11,13)===h||(h===6&&+d.fin.slice(11,13)<6)||(h===23&&+d.fin.slice(11,13)>23)).length);
   $('c3n').textContent=ok?`${T.done.length} task hoàn thành ngày ${fmtD(A)}, theo giờ bấm hoàn thành trên Work`:'Đang tải…';
   $('c3').innerHTML=ok?vBars(hrs.map(h=>cw('c3')<480&&h%2?'':h+'h'),cnt,C_OK,{W:cw('c3'),tips:hrs.map(h=>`Từ ${h}h đến ${h+1}h${h===6?' (gồm trước 6h)':''}`),name:'Task hoàn thành'}):'';
   c5Render(P,A,ok);try{kbRender(P,A,ok)}catch(e){console.warn('kbRender',e)}
@@ -1677,7 +1678,7 @@ function dCharts(P,T,A){const ok=DONEINFO.st==='ok';DC={P,T,A};
   if($('c4')){$('c4n').textContent=`${hang.length} task còn treo (hạn đến ${fmtD(A)}), nhóm theo số ngày đã trễ`;
   $('c4').innerHTML=vBars(B4.map(x=>x[0]),v4,C_LATE,{W:cw('c4'),tips:B4.map(x=>x[0]==='Hôm nay'?'Hạn hôm nay':`Trễ ${x[0]} ngày`.replace('ngày ngày','ngày')),name:'Task còn treo'})}}
 $('dCopy').onclick=async()=>{const P=dBuckets(),A=$('dA').value,B=$('dB').value,T=dSum(P,Object.keys(P));
-  let x=`BÁO CÁO B2 BẢO TRÌ – ${DOW(A)} ${fmtD(A)}\n- Task hạn ${fmtD(A)}: đã xong ${T.doneA.length} · chờ xử lý ${T.a.length}\n- Có làm trong ngày: ${T.work.length} task · ${T.wN} dòng dịch vụ · ${T.wP} người\n- Đã làm (mọi hạn): ${T.done.length} task\n- Còn treo: ${T.hang.length} task (quá hạn ${T.late.length} · hạn hôm nay ${T.a.length})\n- Ngày mai ${fmtD(B)}: ${T.tom.length} task\n`;
+  let x=`BÁO CÁO B2 BẢO TRÌ – ${DOW(A)} ${fmtD(A)}\n- Task hạn ${fmtD(A)}: đã xong ${T.doneA.length} · chờ xử lý ${T.a.length}\n- Có làm trong ngày: ${T.work.length} task · ${T.wN} dòng dịch vụ · ${T.wP} người\n- Đã làm (mọi hạn): ${T.done.filter(d=>!d.smp).length} task B2${T.done.some(d=>d.smp)?` · + ${T.done.filter(d=>d.smp).length} máy đơn HasaDone (SMP)`:''}\n- Còn treo: ${T.hang.length} task (quá hạn ${T.late.length} · hạn hôm nay ${T.a.length})\n- Ngày mai ${fmtD(B)}: ${T.tom.length} task\n`;
   ZL.forEach(z=>{const ppl=ROSTER.filter(r=>r.zone===z&&P[r.id]);if(!ppl.length)return;const Z=dSum(P,ppl.map(r=>r.id));if(!KS.some(k=>Z[k].length))return;
     x+=`\n${z.toUpperCase()}: làm ${Z.done.length} · treo ${Z.hang.length} · mai ${Z.tom.length}\n`+ppl.filter(r=>KS.some(k=>P[r.id][k].length)).map(r=>{const o=P[r.id];const sa=shiftOf(r.id,A),sb=shiftOf(r.id,B);return `- ${r.name}${sa?` [${shiftLabel(sa)}]`:''}: có làm ${o.work.length} task (${o.work.reduce((a,t)=>a+t.wn,0)} DV) · xong ${o.done.length} · treo ${o.hang.length}${o.late.length?` (quá hạn ${o.late.length})`:''} · mai ${o.tom.length}${sb?` [mai: ${shiftLabel(sb)}]`:''}`}).join('\n')+'\n'});
   try{await navigator.clipboard.writeText(x);toast('Đã sao chép báo cáo')}catch(_){const ta=document.createElement('textarea');ta.value=x;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('Đã sao chép báo cáo')}};
@@ -1804,31 +1805,31 @@ function c5Render(P,A,ok){const el=$('c5');if(!el)return;if(!ok){$('c5n').textCo
   const H=Array.from({length:18},(_,i)=>i+6);
   const mins=s=>{const [a,b]=String(s||'').split(':').map(Number);return isNaN(a)?null:a*60+(b||0)};
   const inSh=(sf,h)=>{if(!sf||sf.off)return false;const a=mins(sf.hi),b=mins(sf.ho);if(a==null||b==null)return false;const s0=h*60,s1=s0+60;return b>a?(s1>a&&s0<b):(s1>a||s0<b)};
-  const rows=ROSTER.filter(r=>P[r.id]).map(r=>{const D0=P[r.id].done.filter(d=>!wlHasSub(d.tid,r.id)),v=H.map(h=>D0.filter(d=>hBin(d.fin)===h).length),sf=shiftOf(r.id,A);const ins=H.map(h=>inSh(sf,h));
+  const rows=ROSTER.filter(r=>P[r.id]).map(r=>{const D0=P[r.id].done.filter(d=>!d.smp&&!wlHasSub(d.tid,r.id)),S0=P[r.id].done.filter(d=>d.smp),v=H.map(h=>D0.filter(d=>hBin(d.fin)===h).length),sv=H.map(h=>S0.filter(d=>hBin(d.fin)===h).length),sf=shiftOf(r.id,A);const ins=H.map(h=>inSh(sf,h));
     const WI=(P[r.id].work||[]).flatMap(t=>t.wl),dv=H.map(h=>WI.filter(x=>hBin(x[1])===h).length),dvTot=WI.length,dvM=WI.reduce((a,x)=>a+x[3],0);
-    const out=sf&&!sf.off&&mins(sf.hi)!=null?v.reduce((a,n,i)=>a+(ins[i]?0:n),0):0;return {r,v,dv,dvTot,dvM,tot:D0.length,sf,off:unavailable(sf),ins,out}}).sort((a,b)=>(b.tot+b.dvTot)-(a.tot+a.dvTot)||b.dvTot-a.dvTot||a.off-b.off||a.r.zone.localeCompare(b.r.zone));
-  const idle=rows.filter(x=>!x.tot&&!x.dvTot&&!x.off),offN=rows.filter(x=>!x.tot&&x.off).length,outT=rows.reduce((a,x)=>a+x.out,0),offDone=rows.filter(x=>x.off&&x.tot);
+    const out=sf&&!sf.off&&mins(sf.hi)!=null?v.reduce((a,n,i)=>a+(ins[i]?0:n),0):0;return {r,v,dv,sv,dvTot,dvM,tot:D0.length,sTot:S0.length,sf,off:unavailable(sf),ins,out}}).sort((a,b)=>(b.tot+b.dvTot+b.sTot)-(a.tot+a.dvTot+a.sTot)||b.dvTot-a.dvTot||a.off-b.off||a.r.zone.localeCompare(b.r.zone));
+  const idle=rows.filter(x=>!x.tot&&!x.dvTot&&!x.sTot&&!x.off),offN=rows.filter(x=>!x.tot&&!x.sTot&&x.off).length,outT=rows.reduce((a,x)=>a+x.out,0),offDone=rows.filter(x=>x.off&&x.tot);
   if(!rows.length){$('c5n').textContent=`Không có nhân viên theo bộ lọc`;el.innerHTML='<p class="sub">Không có dữ liệu.</p>';return}
   const W=cw('c5'),narrow=W<560,lw=narrow?96:210,sw=narrow?0:96,tw=narrow?34:64,cwid=(W-lw-sw-tw)/H.length,rh=narrow?24:26,top=18,Ht=top+rows.length*rh+4,x0=lw+sw;
-  const mx=Math.max(1,...rows.flatMap(x=>x.v.map((v,i)=>v+x.dv[i]))),mxd=mx;
+  const mx=Math.max(1,...rows.flatMap(x=>x.v.map((v,i)=>v+x.dv[i]+x.sv[i]))),mxd=mx;
   const head=(sw?`<text class="m" x="${lw+4}" y="12">Ca làm</text>`:'')+H.map((h,i)=>(narrow&&i%2)?'':`<text class="m" x="${(x0+i*cwid+cwid/2).toFixed(1)}" y="12" text-anchor="middle">${h}h</text>`).join('')+`<text class="m" x="${W-tw/2}" y="12" text-anchor="middle">Tổng</text>`;
   const hh=t=>{const [a,b]=String(t).split(':');return +a+(b&&b!=='00'?':'+b:'')};const shTxt=sf=>!sf?'chưa có lịch':sf.off?(sf.code==='T'?'Đi thi công':sf.code==='W'?'Nghỉ tuần':'Nghỉ '+sf.code):sf.lv&&!sf.half?`Nghỉ phép${sf.lv.ok?'':' (chờ duyệt)'}`:sf.lv&&sf.half?`${sf.code.replace(/\s+/g,'')} · nghỉ ${sf.half==='AM'?'sáng':'chiều'}`:`${sf.code.replace(/\s+/g,'')} · ${hh(sf.hi)}–${hh(sf.ho)}h`;
   const body=rows.map((x,ri)=>{const y=top+ri*rh,nm=narrow?x.r.name.split(' ').pop():shortName(x.r.name);
     const band=x.ins.some(Boolean)?(()=>{let a=x.ins.indexOf(true),b=x.ins.lastIndexOf(true);return `<rect x="${(x0+a*cwid).toFixed(1)}" y="${y-1}" width="${((b-a+1)*cwid).toFixed(1)}" height="${rh+1}" rx="5" fill="var(--c-done)" fill-opacity=".10" stroke="var(--c-done)" stroke-opacity=".45" stroke-dasharray="3 3"/>`})():'';
-    const cells=x.v.map((v,i)=>{const d=x.dv[i],xx=x0+i*cwid,op=v||d?0.2+0.8*(v+d)/mx:0,inn=x.ins[i],any=v||d,bad=any&&!inn&&x.sf&&mins(x.sf.hi)!=null||(any&&x.off);
-      const tip=esc(JSON.stringify({t:`${x.r.name} · ${H[i]}h–${H[i]+1}h${i===0?' (gồm trước 6h)':''} · ${x.off?shTxt(x.sf):x.sf?(inn?'trong ca':'ngoài ca'):'chưa có lịch ca'}`,l:[[C_OK,'Task B2 hoàn thành',v],[C_IT,'Dòng dịch vụ (subtask B2) đã đóng',d]]}));
-      const fill=v?C_OK:d?C_IT:'var(--line)',lab=(v||d)&&cwid>=14?`<text class="v${op>0.55?' inv':''}" x="${(xx+cwid/2).toFixed(1)}" y="${y+rh/2+2}" text-anchor="middle">${v+d}</text>`:'';
+    const cells=x.v.map((v,i)=>{const d=x.dv[i],sm=x.sv[i],xx=x0+i*cwid,op=v||d||sm?0.2+0.8*(v+d+sm)/mx:0,inn=x.ins[i],any=v||d||sm,bad=any&&!inn&&x.sf&&mins(x.sf.hi)!=null||(any&&x.off);
+      const tip=esc(JSON.stringify({t:`${x.r.name} · ${H[i]}h–${H[i]+1}h${i===0?' (gồm trước 6h)':''} · ${x.off?shTxt(x.sf):x.sf?(inn?'trong ca':'ngoài ca'):'chưa có lịch ca'}`,l:[[C_OK,'Task B2 hoàn thành',v],[C_IT,'Dòng dịch vụ (subtask B2) đã đóng',d],[C_SMP,'Máy làm theo đơn dịch vụ HasaDone (SMP)',sm]]}));
+      const fill=v?C_OK:d?C_IT:sm?C_SMP:'var(--line)',lab=any&&cwid>=14?`<text class="v${op>0.55||(sm&&!v&&!d)?' inv':''}" x="${(xx+cwid/2).toFixed(1)}" y="${y+rh/2+2}" text-anchor="middle">${v+d+sm}</text>`:'';
       const sub='';
-      const bar=v&&d?`<rect x="${(xx+3).toFixed(1)}" y="${y+rh-6}" width="${Math.max(1,cwid-6).toFixed(1)}" height="3" rx="1.5" fill="${C_IT}"/>`:'';
+      const bar=(v&&d?`<rect x="${(xx+3).toFixed(1)}" y="${y+rh-6}" width="${Math.max(1,cwid-6).toFixed(1)}" height="3" rx="1.5" fill="${C_IT}"/>`:'')+(sm&&(v||d)?`<rect x="${(xx+3).toFixed(1)}" y="${y+3}" width="${Math.max(1,cwid-6).toFixed(1)}" height="3" rx="1.5" fill="${C_SMP}"/>`:'');
       return `<g class="tg" data-tip="${tip}" data-key="${x.r.id}|${H[i]}"><rect x="${(xx+1).toFixed(1)}" y="${y+1}" width="${Math.max(1,cwid-2).toFixed(1)}" height="${rh-3}" rx="3" fill="${fill}" fill-opacity="${any?op.toFixed(2):inn?0.15:0.35}"${bad?' stroke="var(--c-wait)" stroke-width="2"':''}/>${bar}${lab}${sub}</g>`}).join('');
-    const tt=esc(JSON.stringify({t:`${x.r.name} · ${x.r.zone} · ca ${x.sf?shiftLabel(x.sf):'chưa có lịch'}${x.out?` · ${x.out} task xong ngoài ca`:''}`,l:[[C_OK,`Task B2 hoàn thành ${fmtD(A)}`,x.tot],[C_IT,`Dòng dịch vụ đã đóng ${fmtD(A)} (${Math.round(x.dvM)}′)`,x.dvTot]]}));
-    const act=x.tot||x.dvTot,tag=act?'':x.off?(narrow||sw?'':` · ${x.sf.code==='T'?'đi thi công':x.sf.code==='W'?'nghỉ tuần':'nghỉ'}`):(narrow?'':' · chưa có hoạt động');const cls=act?'':x.off?' class="m"':' style="fill:var(--urg)"';
+    const tt=esc(JSON.stringify({t:`${x.r.name} · ${x.r.zone} · ca ${x.sf?shiftLabel(x.sf):'chưa có lịch'}${x.out?` · ${x.out} task xong ngoài ca`:''}`,l:[[C_OK,`Task B2 hoàn thành ${fmtD(A)}`,x.tot],[C_IT,`Dòng dịch vụ đã đóng ${fmtD(A)} (${Math.round(x.dvM)}′)`,x.dvTot],[C_SMP,`Máy làm theo đơn HasaDone (SMP) ${fmtD(A)}`,x.sTot]]}));
+    const act=x.tot||x.dvTot||x.sTot,tag=act?'':x.off?(narrow||sw?'':` · ${x.sf.code==='T'?'đi thi công':x.sf.code==='W'?'nghỉ tuần':'nghỉ'}`):(narrow?'':' · chưa có hoạt động');const cls=act?'':x.off?' class="m"':' style="fill:var(--urg)"';
     const shc=sw?`<text class="m" x="${lw+4}" y="${y+rh/2+2}" style="font-size:11px${x.sf&&x.sf.leave?';fill:var(--c-wait)':''}">${esc(shTxt(x.sf))}</text>`:'';
-    return band+`<g class="tg" data-tip="${tt}" data-key="${x.r.id}|-1"><text x="${lw-6}" y="${y+rh/2+2}" text-anchor="end"${cls}>${esc(nm+tag)}</text>${shc}<text x="${W-tw/2}" y="${y+rh/2+2}" text-anchor="middle"${cls}><tspan font-weight="700">${x.tot+x.dvTot}</tspan></text></g>`+cells}).join('');
+    return band+`<g class="tg" data-tip="${tt}" data-key="${x.r.id}|-1"><text x="${lw-6}" y="${y+rh/2+2}" text-anchor="end"${cls}>${esc(nm+tag)}</text>${shc}<text x="${W-tw/2}" y="${y+rh/2+2}" text-anchor="middle"${cls}><tspan font-weight="700">${x.tot+x.dvTot+x.sTot}</tspan></text></g>`+cells}).join('');
   const busy=rows.some(x=>x.tot)?H.map((h,i)=>[h,rows.reduce((a,x)=>a+x.v[i],0)]).sort((a,b)=>b[1]-a[1])[0]:null;
-  const dvP=rows.filter(x=>x.dvTot).length,dvN=rows.reduce((a,x)=>a+x.dvTot,0);
-  $('c5n').textContent=`${rows.filter(x=>x.tot+x.dvTot).length}/${rows.length} nhân viên có task hoàn thành ngày ${fmtD(A)}${WLINFO.st==='run'?' · đang lấy dòng dịch vụ B2…':dvN?` · ${dvP} người đóng ${dvN} dòng dịch vụ (subtask B2)`:''}${idle.length?` · ${idle.length} người đi làm nhưng chưa có hoạt động nào (${idle.map(x=>x.r.name.split(' ').pop()).join(', ')})`:''}${offN?` · ${offN} người nghỉ / đi thi công`:''}${outT?` · ${outT} task hoàn thành ngoài giờ ca`:''}${offDone.length?` · ${offDone.length} người nghỉ/đi thi công vẫn có task xong (${offDone.map(x=>x.r.name.split(' ').pop()).join(', ')})`:''}${busy?` · cao điểm ${busy[0]}h–${busy[0]+1}h (${busy[1]} task)`:''}`;
-  el.innerHTML=`<svg class="hm" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Task hoàn thành theo nhân viên và khung giờ">${head}${body}</svg><div class="lg"><span><i style="background:var(--c-done);opacity:.35;outline:1px dashed var(--c-done)"></i>Khung giờ ca làm</span><span><i style="background:transparent;outline:2px solid var(--c-wait)"></i>Hoàn thành ngoài giờ ca / ngày nghỉ</span><span><i style="background:${C_OK}"></i>Task B2 hoàn thành (không có subtask của người này)</span><span><i style="background:${C_IT}"></i>Chỉ có dòng dịch vụ (subtask B2) · ô có vạch xanh dương = có cả hai · số trong ô = tổng task</span><span>Màu càng đậm càng nhiều · bấm ô để xem danh sách</span></div>`}
+  const dvP=rows.filter(x=>x.dvTot).length,dvN=rows.reduce((a,x)=>a+x.dvTot,0),smP=rows.filter(x=>x.sTot).length,smN=rows.reduce((a,x)=>a+x.sTot,0);
+  $('c5n').textContent=`${rows.filter(x=>x.tot+x.dvTot+x.sTot).length}/${rows.length} nhân viên có việc hoàn thành ngày ${fmtD(A)}${WLINFO.st==='run'?' · đang lấy dòng dịch vụ B2…':dvN?` · ${dvP} người đóng ${dvN} dòng dịch vụ (subtask B2)`:''}${smN?` · ${smP} người làm ${smN} máy theo đơn HasaDone (SMP, không phải task B2)`:''}${idle.length?` · ${idle.length} người đi làm nhưng chưa có hoạt động nào (${idle.map(x=>x.r.name.split(' ').pop()).join(', ')})`:''}${offN?` · ${offN} người nghỉ / đi thi công`:''}${outT?` · ${outT} task hoàn thành ngoài giờ ca`:''}${offDone.length?` · ${offDone.length} người nghỉ/đi thi công vẫn có task xong (${offDone.map(x=>x.r.name.split(' ').pop()).join(', ')})`:''}${busy?` · cao điểm ${busy[0]}h–${busy[0]+1}h (${busy[1]} task)`:''}`;
+  el.innerHTML=`<svg class="hm" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Task hoàn thành theo nhân viên và khung giờ">${head}${body}</svg><div class="lg"><span><i style="background:var(--c-done);opacity:.35;outline:1px dashed var(--c-done)"></i>Khung giờ ca làm</span><span><i style="background:transparent;outline:2px solid var(--c-wait)"></i>Hoàn thành ngoài giờ ca / ngày nghỉ</span><span><i style="background:${C_OK}"></i>Task B2 hoàn thành (không có subtask của người này)</span><span><i style="background:${C_IT}"></i>Chỉ có dòng dịch vụ (subtask B2) · ô có vạch xanh dương = có cả hai · số trong ô = tổng task</span><span><i style="background:${C_SMP}"></i>Máy làm theo đơn dịch vụ HasaDone (SMP) – không phải task B2 · vạch tím trên ô = có cả đơn HasaDone</span><span>Màu càng đậm càng nhiều · bấm ô để xem danh sách</span></div>`}
 function RL(v){const td=ymd(new Date());return v===td?'hôm nay':v===ymd(new Date(Date.now()-864e5))?'hôm qua':v===ymd(new Date(Date.now()+864e5))?'ngày mai':'ngày '+fmtD(v)}
 function repUI(){const td=ymd(new Date());$('dPick').max=ymd(new Date(Date.now()+90*864e5));$('dPick').min=ymd(new Date(Date.now()-(DONE_DAYS-1)*864e5));$('dPick').value=$('dA').value;
   document.querySelectorAll('#viewDue .dayp [data-od]').forEach(b=>b.classList.toggle('on',$('dA').value===ymd(new Date(Date.now()+(+b.dataset.od)*864e5))))}
@@ -2091,7 +2092,7 @@ function itCat(t){if(!IT_HM.test(t.hm||''))return null;const ck=t.hm+'|'+t.name;
   if(!r){const g=(HM2G.find(x=>x[0].test(h))||[0,'Khác IT'])[1];r={g,d:'Khác ('+g+')'}}
   ITC.set(ck,r);return r}
 function catBuild(P,T,A,cat){const o=openAll(P,A);const G={};const add=(t,k)=>{const n=cat(t);(G[n]??={name:n,done:[],late:[],today:[],ok:[]})[k].push(t)};
-  o.L.forEach(t=>add(t,t.dl&&t.dl<A?'late':t.dl===A?'today':'ok'));(T.done||[]).forEach(d=>add(d,'done'));
+  o.L.forEach(t=>add(t,t.dl&&t.dl<A?'late':t.dl===A?'today':'ok'));(T.done||[]).filter(d=>!d.smp).forEach(d=>add(d,'done'));
   return {o,L:Object.values(G).map(g=>({...g,tot:g.done.length+g.late.length+g.today.length+g.ok.length,open:g.late.length+g.today.length+g.ok.length}))}}
 function c7Render(P,T,A){const el=$('c7');if(!el)return;const {o,L:L0}=catBuild(P,T,A,t=>{const c=itCat(t);return c?c.g+' › '+c.d:'__'});
   const L=L0.filter(g=>g.name!=='__');const gi=g=>IT_G.indexOf(g.name.split(' › ')[0]);
@@ -2103,7 +2104,7 @@ function c7Render(P,T,A){const el=$('c7');if(!el)return;const {o,L:L0}=catBuild(
   el.innerHTML=L.length?hStack(L.map((g,i)=>({label:g.name,full:g.name,key:'d'+i,vals:[g.done.length,g.late.length,g.today.length,g.ok.length]})),[['var(--c-done)',`Đã xong ${fmtD(A)}`],['var(--c-late)','Quá hạn'],['var(--c-wait)',`Hạn ${fmtD(A)}`],['var(--g2)','Chưa trễ hạn']],{labelW:cw('c7')<520?150:260,rowH:26,W:cw('c7')}):'<p class="sub">Không có task thiết bị IT.</p>'}
 function c6Render(P,T,A){const el=$('c6');if(!el)return;const o=openAll(P,A);const cat=t=>GRP_N[grpOf(t)];const G={};
   const add=(t,k)=>{const n=cat(t);(G[n]??={name:n,done:[],late:[],today:[],ok:[]})[k].push(t)};
-  o.L.forEach(t=>add(t,t.dl&&t.dl<A?'late':t.dl===A?'today':'ok'));(T.done||[]).forEach(d=>add(d,'done'));
+  o.L.forEach(t=>add(t,t.dl&&t.dl<A?'late':t.dl===A?'today':'ok'));(T.done||[]).filter(d=>!d.smp).forEach(d=>add(d,'done'));
   let L=Object.values(G).map(g=>({...g,tot:g.done.length+g.late.length+g.today.length+g.ok.length,open:g.late.length+g.today.length+g.ok.length})).sort((a,b)=>b.open-a.open||b.tot-a.tot);
   if(L.length>12){const rest=L.slice(11),m={name:`Khác (${rest.length} hạng mục)`,done:[],late:[],today:[],ok:[]};rest.forEach(g=>['done','late','today','ok'].forEach(k=>m[k].push(...g[k])));L=[...L.slice(0,11),{...m,open:m.late.length+m.today.length+m.ok.length}]}
   C6G={};L.forEach((g,i)=>C6G['h'+i]=g);
@@ -2720,7 +2721,7 @@ const SORDTAB='Đơn dịch vụ SMP';let SORD=[],SORDURL={},SORDAT='',SRAW=[],S
 const sTok=x=>new Set(unacc(x).toLowerCase().match(/[a-z0-9]+/g)||[]);
 function sWho(n){const t=sTok(n);if(!t.size)return null;const m=ROSTER.filter(r=>{const rt=sTok(r.name);return [...t].every(x=>rt.has(x))});return m.length===1?m[0].id:null}
 function sDone(){if(SDX)return SDX;const W={};SDX=SRAW.map(x=>{const id=x.tho?(W[x.tho]??=sWho(x.tho)):null;if(!id||!BYID[id])return null;const fin=x.d+' '+(/^\d\d:\d\d/.test(x.g)?x.g.slice(0,5):'12:00')+':00';
-    return {tid:'smp:'+x.code+':'+x.k,code:x.code,store:x.br,addr:'',city:'',name:x.it,hm:'Đơn dịch vụ SMP',clinic:!/máy lạnh|quạt|pccc|mặt bằng|lọc nước/i.test(x.it),fin,day:x.d,dl:'',ids:[id],tr:BYID[id].tr,zone:BYID[id].zone,est:est(x.it),remote:false,od:0,lanh:/máy lạnh/i.test(x.it),done:true,smp:1}}).filter(Boolean);return SDX}
+    return {tid:'smp:'+x.code+':'+x.k,code:x.code,store:x.br,addr:'',city:'',name:x.it,hm:'Đơn dịch vụ HasaDone (SMP) – không phải task B2',clinic:!/máy lạnh|quạt|pccc|mặt bằng|lọc nước/i.test(x.it),fin,day:x.d,dl:'',ids:[id],tr:BYID[id].tr,zone:BYID[id].zone,est:est(x.it),remote:false,od:0,lanh:/máy lạnh/i.test(x.it),done:true,smp:1}}).filter(Boolean);return SDX}
 const tkU=id=>{const s=String(id);if(s.startsWith('smp:')){const c=s.split(':')[1];return SORDURL[c]?'https://smp.hasadone.vn'+SORDURL[c]:'https://smp.hasadone.vn/orders'}return 'https://work.hasaki.vn/tasks?task_id='+s};
 async function sordLoad(){try{const T=await gviz('1A5r6S1Ocz_g3qt0EDe7a3Q4Rq4bZw98a0GnYqstOSqI',SORDTAB,'&headers=1');const A=gTable(T),h=A[0].map(x=>unacc(String(x)).toLowerCase().trim());const ix=n=>h.findIndex(x=>x.startsWith(n));
     const iC=ix('ma don'),iB=ix('chi nhanh'),iI=ix('hang muc'),iD=ix('ngay xong'),iU=ix('link'),iT=ix('tho'),iG=ix('gio xong');if(iC<0||iI<0||iD<0)return;const out=[],U={},RAW=[];
